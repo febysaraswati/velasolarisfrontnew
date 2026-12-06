@@ -32,7 +32,7 @@ export default function App() {
         <Routes>
           <Route element={<FrontLayout />}>
             <Route path="/" element={<HomePage />} />
-            <Route path="/packages/:id" element={<PackageDetailPage />} />
+            <Route path="/packages/:slug" element={<PackageDetailPage />} />
             <Route path="/cart" element={<CartCheckoutPage />} />
             <Route path="/consultation" element={<ConsultationPage />} />
             <Route path="/orders" element={<OrdersHistoryPage />} />

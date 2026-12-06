@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { Zap, ShieldCheck, Star } from "lucide-react";
 import { formatRupiah } from "../utils/formatters";
+import { toProductSlug } from "../utils/productSlug";
 
 export default function PackageCard({ pkg, reviews = [], onAddToCart }) {
   const productReviews = reviews.filter(
@@ -74,7 +75,7 @@ export default function PackageCard({ pkg, reviews = [], onAddToCart }) {
             + Keranjang
           </button>
           <Link
-            to={`/packages/${pkg.id}`}
+            to={`/packages/${toProductSlug(pkg)}`}
             className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
           >
             Detail

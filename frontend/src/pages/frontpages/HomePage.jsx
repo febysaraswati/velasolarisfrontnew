@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRight,
@@ -10,6 +10,8 @@ import {
 import { useStore } from "../../context/StoreContext";
 import { CATEGORIES } from "../../data/velasolarisData";
 import PackageCard from "../../components/PackageCard";
+import { useDynamicSeo } from "../../hooks/useDynamicSeo";
+import { toProductSlug } from "../../utils/productSlug";
 import heroBg from "../../assets/background.jpg";
 
 const ITEMS_PER_PAGE = 3;
@@ -48,6 +50,41 @@ export default function HomePage() {
     startIndex,
     startIndex + ITEMS_PER_PAGE
   );
+
+  const seoConfig = useMemo(() => {
+    const isFiltered =
+      selectedCategory !== "All" || searchQuery.trim() !== "";
+    const title = isFiltered
+      ? `${selectedCategory !== "All" ? `${selectedCategory} — ` : ""}${
+          searchQuery.trim() ? `"${searchQuery.trim()}" — ` : ""
+        }Katalog PLTS | VelaSolaris`
+      : "VelaSolaris — Katalog Paket PLTS Off-Grid & Hybrid";
+
+    const description =
+      "Pilih paket Pembangkit Listrik Tenaga Surya (PLTS) Off-Grid dan Hybrid dari 2600 Wp hingga 7800 Wp untuk rumah tinggal, villa, dan operasional usaha.";
+
+    const catalogJsonLd = {
+      "@context": "https://schema.org",
+      "@type": "ItemList",
+      name: "Katalog Paket PLTS VelaSolaris",
+      numberOfItems: filtered.length,
+      itemListElement: filtered.slice(0, 10).map((item, idx) => ({
+        "@type": "ListItem",
+        position: idx + 1,
+        url: `${window.location.origin}/packages/${toProductSlug(item)}`,
+        name: item.name,
+      })),
+    };
+
+    return {
+      title,
+      description,
+      type: "website",
+      jsonLd: catalogJsonLd,
+    };
+  }, [selectedCategory, searchQuery, filtered]);
+
+  useDynamicSeo(seoConfig);
 
   const goToPage = (page) => {
     const clamped = Math.max(1, Math.min(page, totalPages));

@@ -1,15 +1,108 @@
-import { useState } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { useParams, useNavigate, Link } from "react-router-dom";
 import { ArrowLeft, Star, ShoppingCart } from "lucide-react";
 import { useStore } from "../../context/StoreContext";
 import { formatRupiah } from "../../utils/formatters";
+import { findProductByParam, toProductSlug } from "../../utils/productSlug";
+import { useDynamicSeo } from "../../hooks/useDynamicSeo";
 
 export default function PackageDetailPage() {
-  const { id } = useParams();
+  const { slug } = useParams();
+  const navigate = useNavigate();
   const { products, reviews, addReview, addToCart } = useStore();
 
-  const pkg = products.find((item) => item.id === Number(id));
-  const pkgReviews = reviews.filter((rev) => rev.product_id === Number(id));
+  const pkg = useMemo(
+    () => findProductByParam(products, slug),
+    [products, slug]
+  );
+
+  // Rapikan address bar jika dibuka lewat ID angka lama (misal /packages/2 -> /packages/velasolaris-home-3900-wp-2)
+  useEffect(() => {
+    if (!pkg || !slug) return;
+    const canonicalSlug = toProductSlug(pkg);
+    if (slug !== canonicalSlug) {
+      navigate(`/packages/${canonicalSlug}`, { replace: true });
+    }
+  }, [pkg, slug, navigate]);
+
+  const pkgReviews = useMemo(() => {
+    if (!pkg) return [];
+    return reviews.filter((rev) => Number(rev.product_id) === Number(pkg.id));
+  }, [reviews, pkg]);
+
+  const reviewStats = useMemo(() => {
+    if (pkgReviews.length === 0) return null;
+    const total = pkgReviews.reduce(
+      (sum, rev) => sum + Number(rev.rating || 0),
+      0
+    );
+    return {
+      ratingValue: (total / pkgReviews.length).toFixed(1),
+      reviewCount: pkgReviews.length,
+    };
+  }, [pkgReviews]);
+
+  const seoConfig = useMemo(() => {
+    if (!pkg) {
+      return {
+        title: "Paket PLTS Tidak Ditemukan | VelaSolaris",
+        description:
+          "Paket Pembangkit Listrik Tenaga Surya yang dicari tidak ditemukan di katalog VelaSolaris.",
+        type: "website",
+        jsonLd: null,
+      };
+    }
+
+    const capacityLabel = pkg.capacity_wp ? `${pkg.capacity_wp} Wp` : "";
+    const systemLabel = pkg.system_type ? `Sistem ${pkg.system_type}` : "";
+    const title = `${pkg.name}${capacityLabel ? ` (${capacityLabel})` : ""} | VelaSolaris`;
+    const description =
+      pkg.summary ||
+      `Detail ${pkg.name} ${systemLabel} lengkap dengan spesifikasi panel surya, inverter, baterai, dan estimasi produksi daya harian.`;
+
+    const jsonLd = {
+      "@context": "https://schema.org",
+      "@type": "Product",
+      name: pkg.name,
+      description,
+      sku: `VS-${pkg.id}`,
+      category: systemLabel || "Paket PLTS",
+      ...(pkg.img_url ? { image: pkg.img_url } : {}),
+      brand: {
+        "@type": "Brand",
+        name: "VelaSolaris",
+      },
+      offers: {
+        "@type": "Offer",
+        url: window.location.href,
+        priceCurrency: "IDR",
+        price: Number(pkg.price || 0),
+        availability:
+          Number(pkg.stock || 0) > 0
+            ? "https://schema.org/InStock"
+            : "https://schema.org/OutOfStock",
+      },
+      ...(reviewStats
+        ? {
+            aggregateRating: {
+              "@type": "AggregateRating",
+              ratingValue: reviewStats.ratingValue,
+              reviewCount: reviewStats.reviewCount,
+            },
+          }
+        : {}),
+    };
+
+    return {
+      title,
+      description,
+      image: pkg.img_url || undefined,
+      type: "product",
+      jsonLd,
+    };
+  }, [pkg, reviewStats]);
+
+  useDynamicSeo(seoConfig);
 
   const [author, setAuthor] = useState("");
   const [rating, setRating] = useState(5);
@@ -86,7 +179,7 @@ export default function PackageDetailPage() {
               value={qty}
               onChange={(e) =>
                 setQty(
-                  Math.max(1, Math.min(pkg.stock, Number(e.target.value) || 1)),
+                  Math.max(1, Math.min(pkg.stock, Number(e.target.value) || 1))
                 )
               }
               className="w-20 rounded-lg border border-slate-300 px-3 py-2 text-sm"
@@ -173,10 +266,11 @@ export default function PackageDetailPage() {
                       aria-label={`Beri ${num} bintang`}
                     >
                       <Star
-                        className={`h-6 w-6 transition ${active
-                          ? "fill-amber-400 text-amber-400"
-                          : "text-slate-300"
-                          }`}
+                        className={`h-6 w-6 transition ${
+                          active
+                            ? "fill-amber-400 text-amber-400"
+                            : "text-slate-300"
+                        }`}
                       />
                     </button>
                   );
@@ -236,10 +330,11 @@ export default function PackageDetailPage() {
                       {[1, 2, 3, 4, 5].map((num) => (
                         <Star
                           key={num}
-                          className={`h-3.5 w-3.5 ${num <= rev.rating
+                          className={`h-3.5 w-3.5 ${
+                            num <= rev.rating
                               ? "fill-amber-400 text-amber-400"
                               : "text-slate-300"
-                            }`}
+                          }`}
                         />
                       ))}
                     </div>

@@ -102,9 +102,8 @@ export default function HomePage() {
         />
 
         {/* Layer Gradient: Gelap di kiri untuk teks + memudar ke bawah */}
-        <div className="absolute inset-0 bg-gradient-to-r from-slate-950/90 via-slate-900/70 to-slate-900/20" />
-        <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-slate-950/85" />
-
+          <div className="absolute inset-0 bg-linear-to-r from-slate-950/90 via-slate-900/70 to-slate-900/20" />
+          <div className="absolute inset-0 bg-linear-to-b from-transparent via-transparent to-slate-950/85" />
         {/* Konten Teks */}
         <div className="relative z-10">
           <p className="text-xs font-semibold uppercase tracking-wider text-amber-400">

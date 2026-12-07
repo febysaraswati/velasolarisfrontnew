@@ -1,26 +1,54 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import {
-  ArrowRight,
   Search,
   X,
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
-import { useStore } from "../../context/StoreContext";
-import { CATEGORIES } from "../../data/velasolarisData";
+import { useCatalog, useCartOrder } from "../../context/StoreContext";
 import PackageCard from "../../components/PackageCard";
+import ComponentConfigurator from "../../components/ComponentConfigurator";
 import { useDynamicSeo } from "../../hooks/useDynamicSeo";
 import { toProductSlug } from "../../utils/productSlug";
 import heroBg from "../../assets/background.jpg";
 
 const ITEMS_PER_PAGE = 3;
 
+const INITIAL_SATUAN_SELECTION = {
+  purchase_type: "component",
+  solar_panel: 1,
+  inverter: 0,
+  battery: 0,
+  inverter_tier: "6300",
+  battery_tier: "100ah",
+};
+
 export default function HomePage() {
-  const { products, reviews, addToCart } = useStore();
+  const navigate = useNavigate();
+  const { products, categories, reviews } = useCatalog();
+  const {
+    addToCart,
+    addCustomToCart,
+    startDirectCheckout,
+    setCheckoutMode,
+  } = useCartOrder();
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
+  const [satuanSelection, setSatuanSelection] = useState(
+    INITIAL_SATUAN_SELECTION
+  );
+  const [satuanCartFeedback, setSatuanCartFeedback] = useState("");
+  const feedbackTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (feedbackTimerRef.current) {
+        clearTimeout(feedbackTimerRef.current);
+      }
+    };
+  }, []);
 
   const filtered = products.filter((p) => {
     const matchesCategory =
@@ -93,45 +121,61 @@ export default function HomePage() {
 
   return (
     <div className="space-y-8">
-      <section className="relative overflow-hidden rounded-2xl bg-slate-900 p-6 text-white sm:p-10">
+      <section className="relative overflow-hidden rounded-2xl bg-slate-950 px-6 py-8 text-white shadow-md shadow-slate-900/10 sm:px-9 sm:py-10">
         {/* Foto Background */}
         <img
           src={heroBg}
           alt="Teknisi PLTS VelaSolaris"
-          className="absolute inset-0 h-full w-full object-cover object-center"
+          className="absolute inset-0 h-full w-full object-cover object-[center_37%]"
         />
 
-        {/* Layer Gradient: Gelap di kiri untuk teks + memudar ke bawah */}
-          <div className="absolute inset-0 bg-linear-to-r from-slate-950/90 via-slate-900/70 to-slate-900/20" />
-          <div className="absolute inset-0 bg-linear-to-b from-transparent via-transparent to-slate-950/85" />
+        {/* Scrim halus dari kiri agar foto sisi kanan tetap cerah */}
+        <div className="absolute inset-0 bg-linear-to-r from-slate-950/90 via-slate-950/55 to-transparent" />
+
         {/* Konten Teks */}
-        <div className="relative z-10">
-          <p className="text-xs font-semibold uppercase tracking-wider text-amber-400">
+        <div className="relative z-10 max-w-xl space-y-3">
+          <p className="text-[11px] font-semibold uppercase tracking-widest text-amber-400">
             VelaSolaris • Smart Energy Architect
           </p>
-          <h1 className="mt-2 max-w-2xl text-2xl font-bold sm:text-4xl">
-            Paket PLTS Off-Grid & Hybrid dari 2600 Wp hingga 7800 Wp
+
+          <h1 className="text-xl font-bold leading-snug tracking-tight text-white sm:text-2xl">
+            Paket PLTS{" "}
+            <span className="text-amber-400">Off-Grid &amp; Hybrid</span>{" "}
+            2.600 – 7.800 Wp
           </h1>
-          <p className="mt-3 max-w-2xl text-sm text-slate-200 sm:text-base">
-            Pilih kapasitas sistem tenaga surya sesuai kebutuhan daya rumah,
-            villa, atau area operasional Anda tanpa ribet.
+
+          <p className="max-w-md text-xs leading-relaxed text-slate-200 sm:text-sm">
+            Pilih kapasitas sistem tenaga surya siap pasang untuk rumah, villa,
+            hingga area operasional Anda.
           </p>
-          <div className="mt-6 flex flex-wrap gap-3">
+
+          <div className="flex flex-wrap items-center gap-3 pt-1">
             <Link
               to="/consultation"
-              className="inline-flex items-center gap-2 rounded-lg bg-amber-500 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-amber-400"
+              className="rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-semibold text-slate-950 shadow-sm transition hover:bg-amber-400 active:scale-[0.98] sm:text-sm"
             >
-              Konsultasi Kebutuhan Daya <ArrowRight className="h-4 w-4" />
+              Konsultasi Kebutuhan Daya
             </Link>
+            <button
+              type="button"
+              onClick={() =>
+                document
+                  .getElementById("katalog-paket")
+                  ?.scrollIntoView({ behavior: "smooth" })
+              }
+              className="text-xs font-semibold text-white/90 underline-offset-4 transition hover:text-amber-300 hover:underline sm:text-sm"
+            >
+              Lihat Paket
+            </button>
           </div>
         </div>
       </section>
 
-      <div className="space-y-4">
+      <div id="katalog-paket" className="scroll-mt-24 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-xl font-bold text-slate-900">Katalog Paket PLTS</h2>
           <div className="flex flex-wrap gap-2">
-            {["All", ...CATEGORIES.map((c) => c.name)].map((cat) => (
+            {["All", ...categories.map((c) => c.name)].map((cat) => (
               <button
                 key={cat}
                 onClick={() => setSelectedCategory(cat)}
@@ -253,6 +297,36 @@ export default function HomePage() {
           )}
         </>
       )}
+
+      <ComponentConfigurator
+        mode="satuan"
+        products={products}
+        selection={satuanSelection}
+        onChange={setSatuanSelection}
+        cartFeedback={satuanCartFeedback}
+        onOpenCart={() => setCheckoutMode("cart")}
+        onAddToCart={(build) => {
+          if (!build || build.totalItems <= 0) return false;
+          const ok = addCustomToCart(null, build, 1);
+          if (ok) {
+            setSatuanCartFeedback(
+              `Komponen (${build.totalItems} item) masuk ke keranjang.`
+            );
+            if (feedbackTimerRef.current) {
+              clearTimeout(feedbackTimerRef.current);
+            }
+            feedbackTimerRef.current = setTimeout(() => {
+              setSatuanCartFeedback("");
+            }, 3200);
+          }
+          return ok;
+        }}
+        onProceedCheckout={(build) => {
+          if (!build || build.totalItems <= 0) return;
+          startDirectCheckout(null, build, 1);
+          navigate("/cart");
+        }}
+      />
     </div>
   );
 }

@@ -1,10 +1,12 @@
 import { Link } from "react-router-dom";
 import { Package, ShoppingBag, MessageSquare, Wallet, AlertTriangle } from "lucide-react";
-import { useStore } from "../../context/StoreContext";
+import { useCatalog, useCartOrder, useEngagement } from "../../context/StoreContext";
 import { formatRupiah } from "../../utils/formatters";
 
 export default function AdminDashboardPage() {
-  const { products, orders, consultations, feedbacks, reviews } = useStore();
+  const { products, reviews } = useCatalog();
+  const { orders } = useCartOrder();
+  const { consultations, feedbacks } = useEngagement();
 
   const totalRevenue = orders
     .filter((o) => o.status !== "Dibatalkan")

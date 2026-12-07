@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { X, Mail, Lock, User, Phone } from "lucide-react";
-import { useStore } from "../context/StoreContext";
+import { useAuth } from "../context/StoreContext";
 
 export default function AuthModal({ initialMode = "login", onClose }) {
-  const { loginUser, registerUser } = useStore();
+  const { loginUser, registerUser } = useAuth();
   const [mode, setMode] = useState(initialMode); // "login" | "register"
   const [form, setForm] = useState({
     name: "",

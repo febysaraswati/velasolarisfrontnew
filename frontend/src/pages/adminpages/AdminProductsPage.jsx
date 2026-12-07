@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Plus, Pencil, Trash2, X } from "lucide-react";
-import { useStore } from "../../context/StoreContext";
-import { CATEGORIES } from "../../data/velasolarisData";
+import { useCatalog } from "../../context/StoreContext";
 import { formatRupiah } from "../../utils/formatters";
+import ProductImage from "../../components/ProductImage";
 
 const EMPTY_FORM = {
   category_id: 1,
@@ -13,75 +13,140 @@ const EMPTY_FORM = {
   badge: "",
   summary: "",
   inverter: "",
+  jumlah_inverter: 1,
   battery: "",
+  jumlah_baterai: 1,
   panels: "",
+  jumlah_panel: 1,
   daily_est: "",
 };
 
 export default function AdminProductsPage() {
-  const { products, addProduct, updateProduct, deleteProduct } = useStore();
+  const { products, categories, addProduct, updateProduct, deleteProduct } =
+    useCatalog();
   const [editingId, setEditingId] = useState(null);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [imageFile, setImageFile] = useState(null);
+  const [imagePreview, setImagePreview] = useState("");
+  const [error, setError] = useState("");
 
   const openCreate = () => {
+    setError("");
     setEditingId(null);
-    setForm(EMPTY_FORM);
-    setShowForm(true);
-  };
-
-  const openEdit = (pkg) => {
-    setEditingId(pkg.id);
+    setImageFile(null);
+    setImagePreview("");
     setForm({
-      category_id: pkg.category_id,
-      name: pkg.name,
-      capacity_wp: pkg.capacity_wp,
-      price: pkg.price,
-      stock: pkg.stock,
-      badge: pkg.badge,
-      summary: pkg.summary,
-      inverter: pkg.specs.inverter,
-      battery: pkg.specs.battery,
-      panels: pkg.specs.panels,
-      daily_est: pkg.specs.daily_est,
+      ...EMPTY_FORM,
+      category_id: categories[0]?.id || 1,
     });
     setShowForm(true);
   };
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    const category = CATEGORIES.find((c) => c.id === Number(form.category_id)) || CATEGORIES[0];
-    const payload = {
-      category_id: category.id,
-      category_name: category.name,
-      system_type: category.id === 1 ? "Off-Grid" : "Hybrid",
-      name: form.name.trim(),
-      capacity_wp: Number(form.capacity_wp),
-      price: Number(form.price),
-      stock: Number(form.stock),
-      badge: form.badge.trim() || "Paket PLTS",
-      summary: form.summary.trim(),
-      specs: {
-        inverter: form.inverter.trim(),
-        battery: form.battery.trim(),
-        panels: form.panels.trim(),
-        daily_est: form.daily_est.trim(),
-      },
-    };
-
-    if (editingId) {
-      updateProduct(editingId, payload);
-    } else {
-      addProduct(payload);
-    }
-    setShowForm(false);
-    setEditingId(null);
-    setForm(EMPTY_FORM);
+  const openEdit = (pkg) => {
+    setError("");
+    setEditingId(pkg.id);
+    setImageFile(null);
+    setImagePreview("");
+    setForm({
+      category_id: pkg.category_id || categories[0]?.id || 1,
+      name: pkg.name,
+      capacity_wp: pkg.capacity_wp || "",
+      price: pkg.price,
+      stock: pkg.stock,
+      badge: pkg.badge || "",
+      summary: pkg.summary || "",
+      inverter: pkg.specifications?.inverter || pkg.specs?.inverter || "",
+      jumlah_inverter: pkg.specifications?.jumlah_inverter || 1,
+      battery: pkg.specifications?.baterai || pkg.specs?.battery || "",
+      jumlah_baterai: pkg.specifications?.jumlah_baterai || 1,
+      panels: pkg.specifications?.panel || pkg.specs?.panels || "",
+      jumlah_panel: pkg.specifications?.jumlah_panel || 1,
+      daily_est:
+        pkg.energy_per_day !== null && pkg.energy_per_day !== undefined
+          ? String(pkg.energy_per_day)
+          : pkg.specs?.daily_est || "",
+    });
+    setShowForm(true);
   };
 
-  const handleDelete = (pkg) => {
+  const handleImageChange = (e) => {
+    const file = e.target.files?.[0] || null;
+    setImageFile(file);
+    if (file) {
+      setImagePreview(URL.createObjectURL(file));
+    } else {
+      setImagePreview("");
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError("");
+    const parsedEnergy = String(form.daily_est || "")
+      .replace(",", ".")
+      .match(/[\d.]+/);
+
+    const specifications = {
+      panel: form.panels.trim(),
+      jumlah_panel: Number(form.jumlah_panel) || 1,
+      inverter: form.inverter.trim(),
+      jumlah_inverter: Number(form.jumlah_inverter) || 1,
+      baterai: form.battery.trim(),
+      jumlah_baterai: Number(form.jumlah_baterai) || 1,
+    };
+
+    let payload;
+    if (imageFile) {
+      payload = new FormData();
+      payload.append("category_id", String(Number(form.category_id)));
+      payload.append("name", form.name.trim());
+      payload.append("description", form.summary.trim());
+      payload.append("price", String(Number(form.price)));
+      payload.append("stock", String(Number(form.stock)));
+      if (parsedEnergy) {
+        payload.append("energy_per_day", String(Number(parsedEnergy[0])));
+      }
+      Object.entries(specifications).forEach(([key, val]) => {
+        payload.append(`specifications[${key}]`, String(val));
+      });
+      payload.append("img", imageFile);
+    } else {
+      payload = {
+        category_id: Number(form.category_id),
+        name: form.name.trim(),
+        description: form.summary.trim(),
+        price: Number(form.price),
+        stock: Number(form.stock),
+        energy_per_day: parsedEnergy ? Number(parsedEnergy[0]) : null,
+        specifications,
+      };
+    }
+
+    try {
+      if (editingId) {
+        await updateProduct(editingId, payload);
+      } else {
+        await addProduct(payload);
+      }
+      setShowForm(false);
+      setEditingId(null);
+      setImageFile(null);
+      setImagePreview("");
+      setForm(EMPTY_FORM);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleDelete = async (pkg) => {
     if (window.confirm(`Hapus paket "${pkg.name}" dari katalog?`)) {
-      deleteProduct(pkg.id);
+      setError("");
+      try {
+        await deleteProduct(pkg.id);
+      } catch (err) {
+        setError(err.message);
+      }
     }
   };
 
@@ -99,6 +164,12 @@ export default function AdminProductsPage() {
           <Plus className="h-4 w-4" /> Tambah Paket
         </button>
       </div>
+
+      {error && (
+        <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-600">
+          {error}
+        </p>
+      )}
 
       {showForm && (
         <form
@@ -138,7 +209,7 @@ export default function AdminProductsPage() {
                 onChange={(e) => setForm({ ...form, category_id: Number(e.target.value) })}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               >
-                {CATEGORIES.map((cat) => (
+                {categories.map((cat) => (
                   <option key={cat.id} value={cat.id}>
                     {cat.name}
                   </option>
@@ -252,6 +323,34 @@ export default function AdminProductsPage() {
             </div>
           </div>
 
+          <div>
+            <label className="block text-xs font-semibold text-slate-700">
+              Foto Contoh Paket (Opsional, JPG/PNG/WebP maks. 2 MB)
+            </label>
+            <div className="mt-1.5 flex flex-wrap items-center gap-4">
+              {imagePreview ? (
+                <img
+                  src={imagePreview}
+                  alt="Preview produk"
+                  className="h-16 w-24 rounded-lg border border-slate-200 object-cover"
+                />
+              ) : editingId ? (
+                <div className="h-16 w-24 overflow-hidden rounded-lg border border-slate-200 bg-slate-100">
+                  <ProductImage
+                    product={products.find((p) => p.id === editingId)}
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+              ) : null}
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={handleImageChange}
+                className="text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-slate-700 hover:file:bg-slate-200"
+              />
+            </div>
+          </div>
+
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
@@ -285,8 +384,18 @@ export default function AdminProductsPage() {
             {products.map((pkg) => (
               <tr key={pkg.id} className="hover:bg-slate-50">
                 <td className="px-4 py-3">
-                  <p className="font-semibold text-slate-900">{pkg.name}</p>
-                  <p className="text-xs text-slate-500">{pkg.capacity_wp} Wp • {pkg.badge}</p>
+                  <div className="flex items-center gap-3">
+                    <div className="h-10 w-14 shrink-0 overflow-hidden rounded-md border border-slate-200 bg-slate-100">
+                      <ProductImage
+                        product={pkg}
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                    <div>
+                      <p className="font-semibold text-slate-900">{pkg.name}</p>
+                      <p className="text-xs text-slate-500">{pkg.capacity_wp} Wp • {pkg.badge}</p>
+                    </div>
+                  </div>
                 </td>
                 <td className="px-4 py-3 text-slate-700">{pkg.system_type}</td>
                 <td className="px-4 py-3 font-medium text-slate-900">{formatRupiah(pkg.price)}</td>

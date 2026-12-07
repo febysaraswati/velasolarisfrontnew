@@ -1,39 +1,74 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet } from "react-router-dom";
-import { ShoppingCart, Mail, MapPin, LogOut, UserCheck } from "lucide-react";
-import { useStore } from "../context/StoreContext";
+import { ShoppingCart, Mail, MapPin, LogOut, UserCheck, Menu, X } from "lucide-react";
+import { useAuth, useCartOrder } from "../context/StoreContext";
 import AuthModal from "../components/AuthModal";
 import logoVela from "../assets/logo-velasolaris.png";
 
 export default function FrontLayout() {
-  const { cartCount, currentUser, logoutUser } = useStore();
+  const { currentUser, logoutUser } = useAuth();
+  const { cartCount, setCheckoutMode } = useCartOrder();
   const [authModalMode, setAuthModalMode] = useState(null); // null | "login" | "register"
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   const navLinkClass = ({ isActive }) =>
-    `text-sm font-medium transition ${isActive ? "text-amber-600" : "text-slate-700 hover:text-amber-600"
+    `relative py-1 text-sm font-medium transition-colors duration-200 after:absolute after:inset-x-0 after:-bottom-0.5 after:h-0.5 after:origin-left after:rounded-full after:bg-amber-500 after:transition-transform after:duration-250 after:ease-out ${
+      isActive
+        ? "text-amber-600 after:scale-x-100"
+        : "text-slate-700 hover:text-amber-600 after:scale-x-0 hover:after:scale-x-100"
     }`;
+
+  const mobileNavLinkClass = ({ isActive }) =>
+    `block rounded-lg px-3 py-2 text-sm font-medium transition-all duration-200 ${
+      isActive
+        ? "bg-amber-50 text-amber-700 font-semibold translate-x-0.5"
+        : "text-slate-700 hover:bg-slate-100 hover:text-amber-600 hover:translate-x-0.5"
+    }`;
+
+  const closeMobileMenu = () => setMobileMenuOpen(false);
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
-          <Link to="/" className="flex items-center gap-2.5 font-bold text-slate-900">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg">
+      <header
+        className={`sticky top-0 z-20 border-b backdrop-blur-md transition-all duration-300 ${
+          scrolled
+            ? "border-slate-200/90 bg-white/95 shadow-sm shadow-slate-900/5"
+            : "border-slate-200 bg-white/90"
+        }`}
+      >
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <Link
+            to="/"
+            onClick={closeMobileMenu}
+            className="group flex items-center gap-2.5 font-bold text-slate-900"
+          >
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg transition-transform duration-300 ease-out group-hover:scale-105 sm:h-12 sm:w-12">
               <img
                 src={logoVela}
                 alt="Logo VelaSolaris"
                 className="h-full w-full translate-y-[18%] scale-[2] object-contain"
               />
             </span>
-            <div>
-              <span className="block text-base leading-none">VelaSolaris</span>
-              <span className="text-[11px] font-medium text-amber-600">
+            <div className="min-w-0">
+              <span className="block text-base leading-none transition-colors duration-200 group-hover:text-amber-700">
+                VelaSolaris
+              </span>
+              <span className="block whitespace-nowrap text-[11px] font-medium text-amber-600">
                 Smart Energy Architect
               </span>
             </div>
           </Link>
 
-          <nav className="flex flex-wrap items-center gap-4 text-sm font-medium text-slate-700">
+          {/* Navigasi Desktop */}
+          <nav className="hidden items-center gap-5 text-sm font-medium text-slate-700 md:flex">
             <NavLink to="/" end className={navLinkClass}>
               Katalog
             </NavLink>
@@ -46,22 +81,33 @@ export default function FrontLayout() {
 
             <Link
               to="/cart"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-white transition hover:bg-slate-800"
+              onClick={() => setCheckoutMode("cart")}
+              className="group relative inline-flex items-center gap-2 rounded-lg bg-slate-900 px-3.5 py-2 text-white transition duration-200 hover:-translate-y-0.5 hover:bg-slate-800 hover:shadow-sm active:translate-y-0 active:scale-[0.97]"
             >
-              <ShoppingCart className="h-4 w-4" />
-              <span>Keranjang ({cartCount})</span>
+              <ShoppingCart className="h-4 w-4 transition-transform duration-200 group-hover:-rotate-12 group-hover:scale-110" />
+              <span>Keranjang</span>
+              <span
+                key={`desktop-badge-${cartCount}`}
+                className={`animate-badge-pop absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold leading-none ring-2 ring-white tabular-nums ${
+                  cartCount > 0
+                    ? "bg-amber-500 text-slate-950"
+                    : "bg-slate-600 text-white"
+                }`}
+              >
+                {cartCount > 99 ? "99+" : cartCount}
+              </span>
             </Link>
 
             {currentUser ? (
               <div className="flex items-center gap-2 border-l border-slate-200 pl-3">
-                <span className="inline-flex items-center gap-1.5 rounded-lg bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 border border-amber-200">
+                <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800">
                   <UserCheck className="h-3.5 w-3.5 text-amber-600" />
                   <span>{currentUser.name}</span>
                 </span>
                 <button
                   type="button"
                   onClick={logoutUser}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-600 transition duration-200 hover:bg-slate-100 hover:text-slate-900 active:scale-[0.97]"
                   title="Keluar"
                 >
                   <LogOut className="h-3.5 w-3.5" />
@@ -73,20 +119,153 @@ export default function FrontLayout() {
                 <button
                   type="button"
                   onClick={() => setAuthModalMode("login")}
-                  className="rounded-lg border border-amber-400 px-3.5 py-1.5 text-sm font-semibold text-amber-700 transition hover:bg-amber-50"
+                  className="rounded-lg border border-amber-400 px-3.5 py-1.5 text-sm font-semibold text-amber-700 transition duration-200 hover:bg-amber-50 active:scale-[0.97]"
                 >
                   Masuk
                 </button>
                 <button
                   type="button"
                   onClick={() => setAuthModalMode("register")}
-                  className="rounded-lg bg-amber-400 px-3.5 py-1.5 text-sm font-semibold text-white transition hover:bg-amber-700"
+                  className="rounded-lg bg-amber-400 px-3.5 py-1.5 text-sm font-semibold text-white transition duration-200 hover:bg-amber-700 active:scale-[0.97]"
                 >
                   Daftar
                 </button>
               </div>
             )}
           </nav>
+
+          {/* Kontrol Mobile (Keranjang + Tombol Garis 3) */}
+          <div className="flex items-center gap-2.5 md:hidden">
+            <Link
+              to="/cart"
+              onClick={() => {
+                setCheckoutMode("cart");
+                closeMobileMenu();
+              }}
+              className="group relative inline-flex items-center justify-center rounded-lg bg-slate-900 p-2.5 text-white transition duration-200 hover:bg-slate-800 active:scale-[0.95]"
+              aria-label={`Keranjang, ${cartCount} item`}
+            >
+              <ShoppingCart className="h-4 w-4 transition-transform duration-200 group-hover:-rotate-12" />
+              <span
+                key={`mobile-badge-${cartCount}`}
+                className={`animate-badge-pop absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-bold leading-none ring-2 ring-white tabular-nums ${
+                  cartCount > 0
+                    ? "bg-amber-500 text-slate-950"
+                    : "bg-slate-600 text-white"
+                }`}
+              >
+                {cartCount > 99 ? "99+" : cartCount}
+              </span>
+            </Link>
+
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              className="inline-flex items-center justify-center rounded-lg border border-slate-300 p-2 text-slate-700 transition duration-200 hover:bg-slate-100 active:scale-95"
+              aria-label={mobileMenuOpen ? "Tutup menu" : "Buka menu"}
+              aria-expanded={mobileMenuOpen}
+            >
+              <span className="relative h-5 w-5">
+                <Menu
+                  className={`absolute inset-0 h-5 w-5 transition-all duration-200 ease-out ${
+                    mobileMenuOpen
+                      ? "rotate-90 scale-75 opacity-0"
+                      : "rotate-0 scale-100 opacity-100"
+                  }`}
+                />
+                <X
+                  className={`absolute inset-0 h-5 w-5 transition-all duration-200 ease-out ${
+                    mobileMenuOpen
+                      ? "rotate-0 scale-100 opacity-100"
+                      : "-rotate-90 scale-75 opacity-0"
+                  }`}
+                />
+              </span>
+            </button>
+          </div>
+        </div>
+
+        {/* Dropdown Menu Mobile */}
+        <div
+          className={`grid transition-[grid-template-rows,opacity] duration-250 ease-out md:hidden ${
+            mobileMenuOpen
+              ? "grid-rows-[1fr] border-t border-slate-200 opacity-100"
+              : "pointer-events-none grid-rows-[0fr] opacity-0"
+          }`}
+        >
+          <div className="overflow-hidden bg-white">
+            <div className="px-4 py-3">
+              <nav className="space-y-1">
+                <NavLink
+                  to="/"
+                  end
+                  onClick={closeMobileMenu}
+                  className={mobileNavLinkClass}
+                >
+                  Katalog
+                </NavLink>
+                <NavLink
+                  to="/consultation"
+                  onClick={closeMobileMenu}
+                  className={mobileNavLinkClass}
+                >
+                  Konsultasi
+                </NavLink>
+                <NavLink
+                  to="/orders"
+                  onClick={closeMobileMenu}
+                  className={mobileNavLinkClass}
+                >
+                  Riwayat
+                </NavLink>
+              </nav>
+
+              <div className="mt-3 border-t border-slate-100 pt-3">
+                {currentUser ? (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800">
+                      <UserCheck className="h-3.5 w-3.5 text-amber-600" />
+                      <span>{currentUser.name}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        closeMobileMenu();
+                        logoutUser();
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-600 transition duration-200 hover:bg-slate-100 hover:text-slate-900 active:scale-95"
+                    >
+                      <LogOut className="h-3.5 w-3.5" />
+                      <span>Keluar</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        closeMobileMenu();
+                        setAuthModalMode("login");
+                      }}
+                      className="rounded-lg border border-amber-400 px-3.5 py-2 text-sm font-semibold text-amber-700 transition duration-200 hover:bg-amber-50 active:scale-[0.97]"
+                    >
+                      Masuk
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        closeMobileMenu();
+                        setAuthModalMode("register");
+                      }}
+                      className="rounded-lg bg-amber-400 px-3.5 py-2 text-sm font-semibold text-white transition duration-200 hover:bg-amber-700 active:scale-[0.97]"
+                    >
+                      Daftar
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
         </div>
       </header>
 

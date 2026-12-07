@@ -1,10 +1,32 @@
+import { useState } from "react";
 import { Trash2 } from "lucide-react";
-import { useStore } from "../../context/StoreContext";
+import { useEngagement } from "../../context/StoreContext";
+import { CONSULTATION_STATUS_LABELS } from "../../utils/api";
 
-const CONSULT_STATUSES = ["Baru", "Sudah Dihubungi", "Selesai"];
+const CONSULT_STATUS_KEYS = Object.keys(CONSULTATION_STATUS_LABELS);
 
 export default function AdminConsultationsPage() {
-  const { consultations, feedbacks, updateConsultationStatus, deleteFeedback } = useStore();
+  const { consultations, feedbacks, updateConsultationStatus, deleteFeedback } =
+    useEngagement();
+  const [error, setError] = useState("");
+
+  const handleStatusChange = async (consultation, nextStatus) => {
+    setError("");
+    const extra = {};
+    if (nextStatus === "quoted") {
+      const input = window.prompt(
+        "Masukkan estimasi harga penawaran (IDR):",
+        consultation.estimated_price ?? ""
+      );
+      if (input === null) return;
+      extra.estimated_price = Number(input) || 0;
+    }
+    try {
+      await updateConsultationStatus(consultation.id, nextStatus, extra);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -14,6 +36,12 @@ export default function AdminConsultationsPage() {
           Tindak lanjuti permintaan konsultasi daya pelanggan dan kelola masukan yang masuk.
         </p>
       </div>
+
+      {error && (
+        <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-600">
+          {error}
+        </p>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5">
@@ -26,7 +54,7 @@ export default function AdminConsultationsPage() {
           ) : (
             <div className="space-y-3">
               {consultations.map((c) => {
-                const status = c.status || "Baru";
+                const rawStatus = c.raw_status || "pending";
                 return (
                   <div key={c.id} className="rounded-xl border border-slate-100 bg-slate-50 p-4 text-sm space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -35,13 +63,13 @@ export default function AdminConsultationsPage() {
                         <span className="ml-2 text-xs text-slate-400">{c.created_at}</span>
                       </div>
                       <select
-                        value={status}
-                        onChange={(e) => updateConsultationStatus(c.id, e.target.value)}
+                        value={rawStatus}
+                        onChange={(e) => handleStatusChange(c, e.target.value)}
                         className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium"
                       >
-                        {CONSULT_STATUSES.map((s) => (
-                          <option key={s} value={s}>
-                            {s}
+                        {CONSULT_STATUS_KEYS.map((key) => (
+                          <option key={key} value={key}>
+                            {CONSULTATION_STATUS_LABELS[key]}
                           </option>
                         ))}
                       </select>

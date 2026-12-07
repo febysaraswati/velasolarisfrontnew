@@ -1,9 +1,9 @@
 import { Link, NavLink } from "react-router-dom";
 import { ShoppingCart, Sun } from "lucide-react";
-import { useStore } from "../context/StoreContext";
+import { useCartOrder } from "../context/StoreContext";
 
 export default function Navbar() {
-  const { cart } = useStore();
+  const { cart } = useCartOrder();
   const totalItems = cart.reduce((sum, item) => sum + item.qty, 0);
 
   const navLinkClass = ({ isActive }) =>
@@ -40,10 +40,19 @@ export default function Navbar() {
           </NavLink>
           <Link
             to="/cart"
-            className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-slate-800"
+            className="relative inline-flex items-center gap-2 rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-slate-800"
           >
             <ShoppingCart className="h-4 w-4" />
-            <span>Keranjang ({totalItems})</span>
+            <span>Keranjang</span>
+            <span
+              className={`absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold leading-none ring-2 ring-white tabular-nums ${
+                totalItems > 0
+                  ? "bg-amber-500 text-slate-950"
+                  : "bg-slate-600 text-white"
+              }`}
+            >
+              {totalItems > 99 ? "99+" : totalItems}
+            </span>
           </Link>
         </nav>
       </div>

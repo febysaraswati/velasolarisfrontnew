@@ -1,6 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { INITIAL_PRODUCTS, INITIAL_REVIEWS } from "../data/velasolarisData";
-import { apiRequest, mapProductFromApi } from "../utils/api";
+import { CATEGORIES, INITIAL_PRODUCTS, INITIAL_REVIEWS } from "../data/velasolarisData";
+import {
+  apiRequest,
+  mapCategoryFromApi,
+  mapProductFromApi,
+  mapReviewFromApi,
+} from "../utils/api";
+import { useAuth } from "./AuthContext";
 
 const CatalogContext = createContext(null);
 
@@ -42,6 +48,9 @@ const syncProductsWithInitial = (savedProducts, initialProducts) => {
 };
 
 export function CatalogProvider({ children }) {
+  const { currentUser } = useAuth();
+
+  const [categories, setCategories] = useState(CATEGORIES);
   const [products, setProducts] = useState(() => {
     const saved = loadStorage("vs_products", INITIAL_PRODUCTS);
     return syncProductsWithInitial(saved, INITIAL_PRODUCTS);
@@ -58,65 +67,135 @@ export function CatalogProvider({ children }) {
     localStorage.setItem("vs_reviews", JSON.stringify(reviews));
   }, [reviews]);
 
+  const refreshCategories = useCallback(async () => {
+    const res = await apiRequest("/api/categories");
+    const list = (res.data || []).map(mapCategoryFromApi);
+    if (list.length > 0) {
+      setCategories(list);
+    }
+    return list;
+  }, []);
+
+  const fetchProductReviews = useCallback(async (productId) => {
+    const res = await apiRequest(`/api/products/${productId}/reviews`);
+    const list = (res.data?.data || []).map(mapReviewFromApi);
+    setReviews((prev) => [
+      ...list,
+      ...prev.filter((rev) => Number(rev.product_id) !== Number(productId)),
+    ]);
+    return list;
+  }, []);
+
   const refreshProducts = useCallback(async () => {
     const res = await apiRequest("/api/products");
     const list = (res.data || []).map(mapProductFromApi);
     if (list.length > 0) {
       setProducts(list);
+      const reviewResults = await Promise.allSettled(
+        list.map((prod) => apiRequest(`/api/products/${prod.id}/reviews`))
+      );
+      const allReviews = reviewResults.flatMap((result) =>
+        result.status === "fulfilled"
+          ? (result.value.data?.data || []).map(mapReviewFromApi)
+          : []
+      );
+      setReviews(allReviews);
     }
     return list;
   }, []);
 
+  const refreshAdminReviews = useCallback(async () => {
+    const res = await apiRequest("/api/admin/reviews");
+    const list = (res.data || []).map(mapReviewFromApi);
+    setReviews(list);
+    return list;
+  }, []);
+
   useEffect(() => {
+    refreshCategories().catch((err) =>
+      console.error("Gagal memuat kategori:", err)
+    );
     refreshProducts().catch((err) =>
       console.error("Gagal memuat produk:", err)
     );
-  }, [refreshProducts]);
+  }, [refreshCategories, refreshProducts]);
 
-  const addProduct = (payload) => {
-    const newProduct = {
-      ...payload,
-      id: Date.now(),
-    };
-    setProducts((prev) => [...prev, newProduct]);
+  useEffect(() => {
+    if (currentUser?.role === "admin" && localStorage.getItem("vs_token")) {
+      refreshAdminReviews().catch((err) =>
+        console.error("Gagal memuat ulasan admin:", err)
+      );
+    }
+  }, [currentUser, refreshAdminReviews]);
+
+  const addProduct = async (payload) => {
+    const isFormData = payload instanceof FormData;
+    const res = await apiRequest("/api/products", {
+      method: "POST",
+      body: isFormData ? payload : JSON.stringify(payload),
+    });
+    const created = mapProductFromApi(res.data || res);
+    await refreshProducts();
+    return created;
   };
 
-  const updateProduct = (productId, payload) => {
-    setProducts((prev) =>
-      prev.map((p) => (p.id === Number(productId) ? { ...p, ...payload } : p))
-    );
+  const updateProduct = async (productId, payload) => {
+    const isFormData = payload instanceof FormData;
+    if (isFormData) {
+      payload.append("_method", "PUT");
+    }
+    const res = await apiRequest(`/api/products/${productId}`, {
+      method: isFormData ? "POST" : "PUT",
+      body: isFormData ? payload : JSON.stringify(payload),
+    });
+    const updated = mapProductFromApi(res.data || res);
+    await refreshProducts();
+    return updated;
   };
 
-  const deleteProduct = (productId) => {
-    setProducts((prev) => prev.filter((p) => p.id !== Number(productId)));
+  const deleteProduct = async (productId) => {
+    await apiRequest(`/api/products/${productId}`, {
+      method: "DELETE",
+    });
+    setProducts((prev) => prev.filter((p) => Number(p.id) !== Number(productId)));
   };
 
-  const addReview = ({ productId, author, rating, comment }) => {
-    setReviews((prev) => [
-      {
-        id: Date.now(),
+  const addReview = async ({ productId, rating, comment }) => {
+    const res = await apiRequest("/api/reviews", {
+      method: "POST",
+      body: JSON.stringify({
         product_id: Number(productId),
-        author,
         rating: Number(rating),
-        comment,
-        created_at: new Date().toISOString().slice(0, 10),
-      },
-      ...prev,
-    ]);
+        review: comment,
+      }),
+    });
+    const mapped = mapReviewFromApi(res.data);
+    setReviews((prev) => [mapped, ...prev]);
+    return mapped;
   };
 
-  const deleteReview = (reviewId) => {
-    setReviews((prev) => prev.filter((rev) => rev.id !== Number(reviewId)));
+  const deleteReview = async (reviewId) => {
+    const path =
+      currentUser?.role === "admin"
+        ? `/api/admin/reviews/${reviewId}`
+        : `/api/reviews/${reviewId}`;
+    await apiRequest(path, { method: "DELETE" });
+    setReviews((prev) => prev.filter((rev) => Number(rev.id) !== Number(reviewId)));
   };
 
   return (
     <CatalogContext.Provider
       value={{
+        categories,
+        setCategories,
         products,
         setProducts,
         reviews,
         setReviews,
+        refreshCategories,
         refreshProducts,
+        fetchProductReviews,
+        refreshAdminReviews,
         addProduct,
         updateProduct,
         deleteProduct,

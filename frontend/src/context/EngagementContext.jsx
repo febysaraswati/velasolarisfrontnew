@@ -1,4 +1,6 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { apiRequest, mapConsultationFromApi } from "../utils/api";
+import { useAuth } from "./AuthContext";
 
 const EngagementContext = createContext(null);
 
@@ -12,6 +14,8 @@ const loadStorage = (key, fallback) => {
 };
 
 export function EngagementProvider({ children }) {
+  const { currentUser } = useAuth();
+
   const [consultations, setConsultations] = useState(() =>
     loadStorage("vs_consultations", [])
   );
@@ -27,22 +31,48 @@ export function EngagementProvider({ children }) {
     localStorage.setItem("vs_feedbacks", JSON.stringify(feedbacks));
   }, [feedbacks]);
 
-  const addConsultation = (payload) => {
-    setConsultations((prev) => [
-      {
-        id: Date.now(),
-        status: "Baru",
-        ...payload,
-        created_at: new Date().toLocaleDateString("id-ID"),
-      },
-      ...prev,
-    ]);
+  const refreshConsultations = useCallback(async () => {
+    const path =
+      currentUser?.role === "admin"
+        ? "/api/admin/consultations"
+        : "/api/consultations";
+    const res = await apiRequest(path);
+    const list = (res.consultations?.data || []).map(mapConsultationFromApi);
+    setConsultations(list);
+    return list;
+  }, [currentUser?.role]);
+
+  useEffect(() => {
+    if (!currentUser || !localStorage.getItem("vs_token")) {
+      setConsultations([]);
+      return;
+    }
+
+    refreshConsultations().catch((err) =>
+      console.error("Gagal memuat konsultasi:", err)
+    );
+  }, [currentUser, refreshConsultations]);
+
+  const addConsultation = async (payload) => {
+    const res = await apiRequest("/api/consultations", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    const mapped = mapConsultationFromApi(res.consultation);
+    setConsultations((prev) => [mapped, ...prev]);
+    return mapped;
   };
 
-  const updateConsultationStatus = (consultationId, status) => {
+  const updateConsultationStatus = async (consultationId, status, extra = {}) => {
+    const res = await apiRequest(`/api/admin/consultations/${consultationId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ status, ...extra }),
+    });
+    const updated = mapConsultationFromApi(res.consultation);
     setConsultations((prev) =>
-      prev.map((c) => (c.id === Number(consultationId) ? { ...c, status } : c))
+      prev.map((c) => (Number(c.id) === Number(consultationId) ? updated : c))
     );
+    return updated;
   };
 
   const addFeedback = (payload) => {
@@ -67,6 +97,7 @@ export function EngagementProvider({ children }) {
         setConsultations,
         feedbacks,
         setFeedbacks,
+        refreshConsultations,
         addConsultation,
         updateConsultationStatus,
         addFeedback,

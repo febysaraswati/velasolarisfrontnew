@@ -6,3 +6,25 @@
     margin: 0;
   }
 }
+
+@keyframes nav-badge-pop {
+  0% {
+    transform: scale(0.68);
+  }
+  60% {
+    transform: scale(1.22);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.animate-badge-pop {
+  animation: nav-badge-pop 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-badge-pop {
+    animation: none;
+  }
+}

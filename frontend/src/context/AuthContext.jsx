@@ -82,6 +82,30 @@ export function AuthProvider({ children }) {
     }
   };
 
+  const loginAdmin = async ({ email, password }) => {
+    try {
+      const res = await apiRequest("/api/login", {
+        method: "POST",
+        body: JSON.stringify({ email, password }),
+      });
+      if (res.user?.role !== "admin") {
+        await apiRequest("/api/logout", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${res.token}` },
+        }).catch(() => {});
+        return {
+          ok: false,
+          message: "Akun ini terdaftar sebagai customer, bukan Admin.",
+        };
+      }
+      localStorage.setItem("vs_token", res.token);
+      setCurrentUser(res.user);
+      return { ok: true, message: res.message, user: res.user };
+    } catch (err) {
+      return { ok: false, message: err.message };
+    }
+  };
+
   const logoutUser = async () => {
     try {
       await apiRequest("/api/logout", { method: "POST" });
@@ -103,6 +127,7 @@ export function AuthProvider({ children }) {
         authLoading,
         registerUser,
         loginUser,
+        loginAdmin,
         logoutUser,
       }}
     >

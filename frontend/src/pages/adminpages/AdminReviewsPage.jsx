@@ -1,12 +1,23 @@
+import { useState } from "react";
 import { Star, Trash2 } from "lucide-react";
-import { useStore } from "../../context/StoreContext";
+import { useCatalog } from "../../context/StoreContext";
 
 export default function AdminReviewsPage() {
-  const { reviews, products, deleteReview } = useStore();
+  const { reviews, products, deleteReview } = useCatalog();
+  const [error, setError] = useState("");
 
-  const getProductName = (productId) => {
-    const found = products.find((p) => p.id === Number(productId));
-    return found ? found.name : `Paket #${productId}`;
+  const getProductName = (productId, fallbackName) => {
+    const found = products.find((p) => Number(p.id) === Number(productId));
+    return found ? found.name : fallbackName || `Paket #${productId}`;
+  };
+
+  const handleDelete = async (reviewId) => {
+    setError("");
+    try {
+      await deleteReview(reviewId);
+    } catch (err) {
+      setError(err.message);
+    }
   };
 
   return (
@@ -17,6 +28,12 @@ export default function AdminReviewsPage() {
           Pantau ulasan pelanggan pada setiap paket PLTS dan hapus ulasan yang tidak sesuai.
         </p>
       </div>
+
+      {error && (
+        <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-600">
+          {error}
+        </p>
+      )}
 
       {reviews.length === 0 ? (
         <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
@@ -29,7 +46,7 @@ export default function AdminReviewsPage() {
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <p className="text-xs font-semibold text-amber-700">
-                    {getProductName(rev.product_id)}
+                    {getProductName(rev.product_id, rev.product_name)}
                   </p>
                   <p className="text-sm font-bold text-slate-900">{rev.author}</p>
                 </div>
@@ -40,7 +57,7 @@ export default function AdminReviewsPage() {
                     {rev.rating}/5
                   </span>
                   <button
-                    onClick={() => deleteReview(rev.id)}
+                    onClick={() => handleDelete(rev.id)}
                     className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50"
                     title="Hapus ulasan"
                   >

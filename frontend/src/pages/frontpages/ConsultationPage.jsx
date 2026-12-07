@@ -1,28 +1,53 @@
-import { useState } from "react";
-import { useStore } from "../../context/StoreContext";
+import { useEffect, useState } from "react";
+import { useAuth, useEngagement } from "../../context/StoreContext";
 
 export default function ConsultationPage() {
-  const { addConsultation, addFeedback } = useStore();
+  const { currentUser } = useAuth();
+  const { addConsultation, addFeedback } = useEngagement();
 
-  const [name, setName] = useState("");
-  const [contact, setContact] = useState("");
+  const [name, setName] = useState(currentUser?.name || "");
+  const [email, setEmail] = useState(currentUser?.email || "");
+  const [phone, setPhone] = useState("");
   const [monthlyBill, setMonthlyBill] = useState("");
   const [message, setMessage] = useState("");
   const [consultSaved, setConsultSaved] = useState(false);
+  const [consultError, setConsultError] = useState("");
 
   const [fbName, setFbName] = useState("");
   const [fbMessage, setFbMessage] = useState("");
   const [fbSaved, setFbSaved] = useState(false);
 
-  const handleConsultSubmit = (e) => {
+  useEffect(() => {
+    if (currentUser) {
+      setName((prev) => prev || currentUser.name || "");
+      setEmail((prev) => prev || currentUser.email || "");
+    }
+  }, [currentUser]);
+
+  const handleConsultSubmit = async (e) => {
     e.preventDefault();
-    addConsultation({ name, contact, monthly_bill: monthlyBill, message });
-    setName("");
-    setContact("");
-    setMonthlyBill("");
-    setMessage("");
-    setConsultSaved(true);
-    setTimeout(() => setConsultSaved(false), 2500);
+    setConsultError("");
+    if (!currentUser || !localStorage.getItem("vs_token")) {
+      setConsultError("Silakan Masuk terlebih dahulu untuk mengirim konsultasi.");
+      return;
+    }
+
+    try {
+      await addConsultation({
+        customer_name: name.trim(),
+        email: email.trim(),
+        phone: phone.trim(),
+        monthly_electricity_bill: monthlyBill ? Number(monthlyBill) : null,
+        message: message.trim(),
+      });
+      setPhone("");
+      setMonthlyBill("");
+      setMessage("");
+      setConsultSaved(true);
+      setTimeout(() => setConsultSaved(false), 2500);
+    } catch (err) {
+      setConsultError(err.message);
+    }
   };
 
   const handleFeedbackSubmit = (e) => {
@@ -58,27 +83,44 @@ export default function ConsultationPage() {
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
           </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-700">
-              Kontak (WA / Email)
-            </label>
-            <input
-              type="text"
-              required
-              value={contact}
-              onChange={(e) => setContact(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">
+                Email
+              </label>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="nama@email.com"
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">
+                No. WhatsApp / Telepon
+              </label>
+              <input
+                type="text"
+                required
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="08xxxxxxxxxx"
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-700">
-              Perkiraan Tagihan / Kebutuhan Daya
+              Perkiraan Tagihan Listrik / Bulan (IDR)
             </label>
             <input
-              type="text"
+              type="number"
+              min={0}
               value={monthlyBill}
               onChange={(e) => setMonthlyBill(e.target.value)}
-              placeholder="Contoh: ± Rp 1.500.000/bulan atau 2 AC + kulkas"
+              placeholder="Contoh: 1500000"
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
           </div>
@@ -94,6 +136,11 @@ export default function ConsultationPage() {
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
           </div>
+          {consultError && (
+            <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-600">
+              {consultError}
+            </p>
+          )}
           <button
             type="submit"
             className="rounded-lg bg-amber-500 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-amber-400"

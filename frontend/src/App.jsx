@@ -5,6 +5,7 @@ import FrontLayout from "./layouts/FrontLayout";
 import AdminLayout from "./layouts/AdminLayout";
 import HomePage from "./pages/frontpages/HomePage";
 import PackageDetailPage from "./pages/frontpages/PackageDetailPage";
+import ComponentDetailPage from "./pages/frontpages/ComponentDetailPage";
 import CartCheckoutPage from "./pages/frontpages/CartCheckoutPage";
 import ConsultationPage from "./pages/frontpages/ConsultationPage";
 import OrdersHistoryPage from "./pages/frontpages/OrdersHistoryPage";
@@ -33,6 +34,7 @@ export default function App() {
           <Route element={<FrontLayout />}>
             <Route path="/" element={<HomePage />} />
             <Route path="/packages/:slug" element={<PackageDetailPage />} />
+            <Route path="/components/:slug" element={<ComponentDetailPage />} />
             <Route path="/cart" element={<CartCheckoutPage />} />
             <Route path="/consultation" element={<ConsultationPage />} />
             <Route path="/orders" element={<OrdersHistoryPage />} />

@@ -1,75 +1,93 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import {
   Search,
   X,
   ChevronLeft,
   ChevronRight,
+  Package,
+  Boxes,
 } from "lucide-react";
-import { useCatalog, useCartOrder } from "../../context/StoreContext";
+import { useCatalog } from "../../context/StoreContext";
 import PackageCard from "../../components/PackageCard";
-import ComponentConfigurator from "../../components/ComponentConfigurator";
+import ComponentCard from "../../components/ComponentCard";
+import {
+  COMPONENT_CATEGORIES,
+  COMPONENT_PRODUCTS,
+} from "../../data/componentCatalog";
 import { useDynamicSeo } from "../../hooks/useDynamicSeo";
 import { toProductSlug } from "../../utils/productSlug";
 import heroBg from "../../assets/background.jpg";
 
 const ITEMS_PER_PAGE = 3;
-
-const INITIAL_SATUAN_SELECTION = {
-  purchase_type: "component",
-  solar_panel: 1,
-  inverter: 0,
-  battery: 0,
-  inverter_tier: "6300",
-  battery_tier: "100ah",
-};
+const COMPONENTS_PER_PAGE = 6;
 
 export default function HomePage() {
-  const navigate = useNavigate();
-  const { products, categories, reviews } = useCatalog();
-  const {
-    addToCart,
-    addCustomToCart,
-    startDirectCheckout,
-    setCheckoutMode,
-  } = useCartOrder();
-  const [selectedCategory, setSelectedCategory] = useState("All");
+  const { products, reviews } = useCatalog();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
   const [searchQuery, setSearchQuery] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
-  const [satuanSelection, setSatuanSelection] = useState(
-    INITIAL_SATUAN_SELECTION
-  );
-  const [satuanCartFeedback, setSatuanCartFeedback] = useState("");
-  const feedbackTimerRef = useRef(null);
+  const [componentQuery, setComponentQuery] = useState("");
+  const [componentPage, setComponentPage] = useState(1);
+
+  const catalogTab =
+    searchParams.get("tab") === "komponen" ? "komponen" : "paket";
+  const rawCategoryParam = searchParams.get("category") || "Semua";
+  const componentCategory = COMPONENT_CATEGORIES.includes(rawCategoryParam)
+    ? rawCategoryParam
+    : "Semua";
+
+  const switchCatalogTab = (nextTab, nextCategory = "Semua") => {
+    const params = new URLSearchParams();
+    if (nextTab === "komponen") {
+      params.set("tab", "komponen");
+      if (nextCategory && nextCategory !== "Semua") {
+        params.set("category", nextCategory);
+      }
+      setComponentPage(1);
+    } else {
+      setCurrentPage(1);
+    }
+    setSearchParams(params);
+  };
 
   useEffect(() => {
-    return () => {
-      if (feedbackTimerRef.current) {
-        clearTimeout(feedbackTimerRef.current);
+    if (location.hash === "#katalog-paket") {
+      const el = document.getElementById("katalog-paket");
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth" });
       }
-    };
-  }, []);
+    }
+  }, [location.hash, location.search]);
 
   const filtered = products.filter((p) => {
-    const matchesCategory =
-      selectedCategory === "All" || p.category_name === selectedCategory;
-
     const query = searchQuery.trim().toLowerCase();
-    const matchesSearch =
+    return (
       query === "" ||
       (p.name && p.name.toLowerCase().includes(query)) ||
       (p.summary && p.summary.toLowerCase().includes(query)) ||
       (p.system_type && p.system_type.toLowerCase().includes(query)) ||
       String(p.capacity_wp ?? "").toLowerCase().includes(query) ||
       (p.specs?.panels && p.specs.panels.toLowerCase().includes(query)) ||
-      (p.specs?.battery && p.specs.battery.toLowerCase().includes(query));
-
-    return matchesCategory && matchesSearch;
+      (p.specs?.battery && p.specs.battery.toLowerCase().includes(query))
+    );
   });
 
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [selectedCategory, searchQuery]);
+  const filteredComponents = COMPONENT_PRODUCTS.filter((comp) => {
+    const matchesCategory =
+      componentCategory === "Semua" || comp.category === componentCategory;
+    const query = componentQuery.trim().toLowerCase();
+    const matchesQuery =
+      query === "" ||
+      comp.name.toLowerCase().includes(query) ||
+      comp.subCategory.toLowerCase().includes(query) ||
+      comp.category.toLowerCase().includes(query) ||
+      comp.summary.toLowerCase().includes(query) ||
+      comp.specs.some((s) => s.value.toLowerCase().includes(query)) ||
+      comp.variants.some((v) => v.label.toLowerCase().includes(query));
+    return matchesCategory && matchesQuery;
+  });
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
   const safePage = Math.min(currentPage, totalPages);
@@ -79,17 +97,28 @@ export default function HomePage() {
     startIndex + ITEMS_PER_PAGE
   );
 
+  const totalComponentPages = Math.max(
+    1,
+    Math.ceil(filteredComponents.length / COMPONENTS_PER_PAGE)
+  );
+  const safeComponentPage = Math.min(componentPage, totalComponentPages);
+  const compStartIndex = (safeComponentPage - 1) * COMPONENTS_PER_PAGE;
+  const paginatedComponents = filteredComponents.slice(
+    compStartIndex,
+    compStartIndex + COMPONENTS_PER_PAGE
+  );
+
   const seoConfig = useMemo(() => {
-    const isFiltered =
-      selectedCategory !== "All" || searchQuery.trim() !== "";
-    const title = isFiltered
-      ? `${selectedCategory !== "All" ? `${selectedCategory} — ` : ""}${
-          searchQuery.trim() ? `"${searchQuery.trim()}" — ` : ""
-        }Katalog PLTS | VelaSolaris`
+    const isKomponenTab = catalogTab === "komponen";
+    const isSearching = searchQuery.trim() !== "";
+    const title = isKomponenTab
+      ? "Produk Komponen PLTS — Katalog VelaSolaris"
+      : isSearching
+      ? `"${searchQuery.trim()}" — Katalog Paket PLTS | VelaSolaris`
       : "VelaSolaris — Katalog Paket PLTS Off-Grid & Hybrid";
 
     const description =
-      "Pilih paket Pembangkit Listrik Tenaga Surya (PLTS) Off-Grid dan Hybrid dari 2600 Wp hingga 7800 Wp untuk rumah tinggal, villa, dan operasional usaha.";
+      "Pilih paket Pembangkit Listrik Tenaga Surya (PLTS) Off-Grid dan Hybrid dari 2600 Wp hingga 7800 Wp serta perangkat komponen surya lengkap.";
 
     const catalogJsonLd = {
       "@context": "https://schema.org",
@@ -110,7 +139,7 @@ export default function HomePage() {
       type: "website",
       jsonLd: catalogJsonLd,
     };
-  }, [selectedCategory, searchQuery, filtered]);
+  }, [catalogTab, searchQuery, filtered]);
 
   useDynamicSeo(seoConfig);
 
@@ -119,9 +148,14 @@ export default function HomePage() {
     setCurrentPage(clamped);
   };
 
+  const goToComponentPage = (page) => {
+    const clamped = Math.max(1, Math.min(page, totalComponentPages));
+    setComponentPage(clamped);
+  };
+
   return (
     <div className="space-y-8">
-      <section className="relative overflow-hidden rounded-2xl bg-slate-950 px-6 py-8 text-white shadow-md shadow-slate-900/10 sm:px-9 sm:py-10">
+      <section className="relative overflow-hidden rounded-2xl bg-slate-950 px-6 py-8 text-white shadow-md shadow-slate-900/10 sm:px-10 sm:py-11 lg:py-12">
         {/* Foto Background */}
         <img
           src={heroBg}
@@ -158,11 +192,12 @@ export default function HomePage() {
             </Link>
             <button
               type="button"
-              onClick={() =>
+              onClick={() => {
+                switchCatalogTab("paket");
                 document
                   .getElementById("katalog-paket")
-                  ?.scrollIntoView({ behavior: "smooth" })
-              }
+                  ?.scrollIntoView({ behavior: "smooth" });
+              }}
               className="text-xs font-semibold text-white/90 underline-offset-4 transition hover:text-amber-300 hover:underline sm:text-sm"
             >
               Lihat Paket
@@ -172,68 +207,336 @@ export default function HomePage() {
       </section>
 
       <div id="katalog-paket" className="scroll-mt-24 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-xl font-bold text-slate-900">Katalog Paket PLTS</h2>
-          <div className="flex flex-wrap gap-2">
-            {["All", ...categories.map((c) => c.name)].map((cat) => (
-              <button
-                key={cat}
-                onClick={() => setSelectedCategory(cat)}
-                className={`rounded-lg px-3.5 py-1.5 text-sm font-medium transition ${selectedCategory === cat
-                  ? "bg-amber-500 text-slate-950"
-                  : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
-                  }`}
-              >
-                {cat === "All" ? `Semua Paket (${products.length})` : cat}
-              </button>
-            ))}
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+              Katalog Produk PLTS
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-500 sm:text-sm">
+              Pilih paket instalasi lengkap atau beli komponen satuan sesuai
+              kebutuhan listrik Anda.
+            </p>
           </div>
         </div>
 
-        {/* Kolom Pencarian */}
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cari nama paket, kapasitas (cth: 3900), tipe (Hybrid/Off-Grid), panel, atau baterai..."
-            className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20"
+        {/* Switcher Interaktif Produk Paket vs Produk Komponen */}
+        <div
+          role="tablist"
+          aria-label="Kategori Katalog PLTS"
+          className="relative grid grid-cols-1 gap-2 rounded-2xl border border-slate-200/90 bg-slate-100/90 p-1.5 sm:grid-cols-2"
+        >
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-y-1.5 left-1.5 hidden w-[calc(50%-0.375rem)] rounded-xl bg-white shadow-sm ring-1 ring-amber-400/60 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] sm:block ${
+              catalogTab === "komponen"
+                ? "translate-x-[calc(100%+0.25rem)]"
+                : "translate-x-0"
+            }`}
           />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery("")}
-              className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-              title="Hapus pencarian"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          )}
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={catalogTab === "paket"}
+            onClick={() => switchCatalogTab("paket")}
+            className={`group relative z-10 flex items-center justify-between gap-3 rounded-xl px-4 py-3 text-left transition-all duration-200 ${
+              catalogTab === "paket"
+                ? "bg-white shadow-sm ring-1 ring-amber-400/60 sm:bg-transparent sm:shadow-none sm:ring-0"
+                : "hover:bg-white/55 active:scale-[0.99]"
+            }`}
+          >
+            <div className="flex items-center gap-3.5">
+              <span
+                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-all duration-200 ${
+                  catalogTab === "paket"
+                    ? "bg-amber-500 text-slate-950 shadow-xs"
+                    : "bg-white text-slate-500 ring-1 ring-slate-200 group-hover:scale-105 group-hover:text-slate-900"
+                }`}
+              >
+                <Package className="h-5 w-5" />
+              </span>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`text-sm font-bold sm:text-base ${
+                      catalogTab === "paket"
+                        ? "text-slate-950"
+                        : "text-slate-700 group-hover:text-slate-950"
+                    }`}
+                  >
+                    Produk Paket
+                  </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums transition-colors ${
+                      catalogTab === "paket"
+                        ? "bg-amber-100 text-amber-800"
+                        : "bg-slate-200/80 text-slate-600"
+                    }`}
+                  >
+                    {products.length}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Paket sistem lengkap 2.600 – 7.800 Wp siap pasang
+                </p>
+              </div>
+            </div>
+            <span
+              className={`h-2.5 w-2.5 shrink-0 rounded-full transition-all ${
+                catalogTab === "paket"
+                  ? "scale-100 bg-amber-500 ring-4 ring-amber-500/20"
+                  : "scale-90 border border-slate-300 bg-transparent"
+              }`}
+            />
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={catalogTab === "komponen"}
+            onClick={() => switchCatalogTab("komponen", componentCategory)}
+            className={`group relative z-10 flex items-center justify-between gap-3 rounded-xl px-4 py-3 text-left transition-all duration-200 ${
+              catalogTab === "komponen"
+                ? "bg-white shadow-sm ring-1 ring-amber-400/60 sm:bg-transparent sm:shadow-none sm:ring-0"
+                : "hover:bg-white/55 active:scale-[0.99]"
+            }`}
+          >
+            <div className="flex items-center gap-3.5">
+              <span
+                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-all duration-200 ${
+                  catalogTab === "komponen"
+                    ? "bg-amber-500 text-slate-950 shadow-xs"
+                    : "bg-white text-slate-500 ring-1 ring-slate-200 group-hover:scale-105 group-hover:text-slate-900"
+                }`}
+              >
+                <Boxes className="h-5 w-5" />
+              </span>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`text-sm font-bold sm:text-base ${
+                      catalogTab === "komponen"
+                        ? "text-slate-950"
+                        : "text-slate-700 group-hover:text-slate-950"
+                    }`}
+                  >
+                    Produk Komponen
+                  </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums transition-colors ${
+                      catalogTab === "komponen"
+                        ? "bg-amber-100 text-amber-800"
+                        : "bg-slate-200/80 text-slate-600"
+                    }`}
+                  >
+                    {COMPONENT_PRODUCTS.length}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Panel, inverter, proteksi listrik, kabel, mounting &amp; monitoring
+                </p>
+              </div>
+            </div>
+            <span
+              className={`h-2.5 w-2.5 shrink-0 rounded-full transition-all ${
+                catalogTab === "komponen"
+                  ? "scale-100 bg-amber-500 ring-4 ring-amber-500/20"
+                  : "scale-90 border border-slate-300 bg-transparent"
+              }`}
+            />
+          </button>
         </div>
+
+        {catalogTab === "paket" ? (
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setCurrentPage(1);
+              }}
+              placeholder="Cari nama paket, kapasitas (cth: 3900), tipe (Hybrid/Off-Grid), panel, atau baterai..."
+              className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery("");
+                  setCurrentPage(1);
+                }}
+                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                title="Hapus pencarian"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div className="flex flex-wrap gap-2">
+              {COMPONENT_CATEGORIES.map((cat) => {
+                const count =
+                  cat === "Semua"
+                    ? COMPONENT_PRODUCTS.length
+                    : COMPONENT_PRODUCTS.filter((c) => c.category === cat).length;
+                const active = componentCategory === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => switchCatalogTab("komponen", cat)}
+                    className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition sm:text-sm ${
+                      active
+                        ? "bg-slate-900 text-white"
+                        : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                    }`}
+                  >
+                    {cat} ({count})
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={componentQuery}
+                onChange={(e) => {
+                  setComponentQuery(e.target.value);
+                  setComponentPage(1);
+                }}
+                placeholder="Cari komponen PLTS (cth: MPPT, MCB DC, Kabel PV1-F, MC4, Mounting, Energy Meter)..."
+                className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20"
+              />
+              {componentQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setComponentQuery("");
+                    setComponentPage(1);
+                  }}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                  title="Hapus pencarian komponen"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
-      {filtered.length === 0 ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center">
+      {catalogTab === "komponen" ? (
+        filteredComponents.length === 0 ? (
+          <div className="animate-tab-enter rounded-2xl border border-slate-200 bg-white p-10 text-center">
+            <p className="text-base font-bold text-slate-900">
+              Komponen tidak ditemukan
+            </p>
+            <p className="mt-1 text-sm text-slate-600">
+              Tidak ada perangkat yang cocok dengan filter saat ini.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                switchCatalogTab("komponen", "Semua");
+                setComponentQuery("");
+              }}
+              className="mt-4 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
+            >
+              Reset Filter Komponen
+            </button>
+          </div>
+        ) : (
+          <div key="tab-komponen" className="animate-tab-enter space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+              <span>
+                Menampilkan {compStartIndex + 1}–
+                {Math.min(
+                  compStartIndex + COMPONENTS_PER_PAGE,
+                  filteredComponents.length
+                )}{" "}
+                dari {filteredComponents.length} komponen
+              </span>
+              <span>
+                Halaman {safeComponentPage} dari {totalComponentPages}
+              </span>
+            </div>
+
+            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+              {paginatedComponents.map((comp) => (
+                <ComponentCard key={comp.slug} component={comp} />
+              ))}
+            </div>
+
+            {totalComponentPages > 1 && (
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => goToComponentPage(safeComponentPage - 1)}
+                  disabled={safeComponentPage === 1}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                  Sebelumnya
+                </button>
+
+                {Array.from(
+                  { length: totalComponentPages },
+                  (_, idx) => idx + 1
+                ).map((page) => (
+                  <button
+                    key={page}
+                    type="button"
+                    onClick={() => goToComponentPage(page)}
+                    className={`h-9 min-w-9 rounded-lg px-3 text-sm font-semibold transition ${
+                      safeComponentPage === page
+                        ? "bg-amber-500 text-slate-950"
+                        : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    {page}
+                  </button>
+                ))}
+
+                <button
+                  type="button"
+                  onClick={() => goToComponentPage(safeComponentPage + 1)}
+                  disabled={safeComponentPage === totalComponentPages}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Berikutnya
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+          </div>
+        )
+      ) : filtered.length === 0 ? (
+        <div className="animate-tab-enter rounded-2xl border border-slate-200 bg-white p-10 text-center">
           <p className="text-base font-bold text-slate-900">
             Paket PLTS tidak ditemukan
           </p>
           <p className="mt-1 text-sm text-slate-600">
-            Tidak ada paket yang cocok dengan kata kunci &ldquo;{searchQuery}&rdquo;.
+            Tidak ada paket yang cocok dengan kata kunci &ldquo;{searchQuery}
+            &rdquo;.
           </p>
           <button
             type="button"
             onClick={() => {
               setSearchQuery("");
-              setSelectedCategory("All");
+              setCurrentPage(1);
             }}
             className="mt-4 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
           >
-            Reset Filter & Pencarian
+            Reset Pencarian
           </button>
         </div>
       ) : (
-        <>
+        <div key="tab-paket" className="animate-tab-enter space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
             <span>
               Menampilkan {startIndex + 1}–
@@ -251,7 +554,6 @@ export default function HomePage() {
                 key={pkg.id}
                 pkg={pkg}
                 reviews={reviews}
-                onAddToCart={addToCart}
               />
             ))}
           </div>
@@ -274,10 +576,11 @@ export default function HomePage() {
                     key={page}
                     type="button"
                     onClick={() => goToPage(page)}
-                    className={`h-9 min-w-9 rounded-lg px-3 text-sm font-semibold transition ${safePage === page
-                      ? "bg-amber-500 text-slate-950"
-                      : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-                      }`}
+                    className={`h-9 min-w-9 rounded-lg px-3 text-sm font-semibold transition ${
+                      safePage === page
+                        ? "bg-amber-500 text-slate-950"
+                        : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                    }`}
                   >
                     {page}
                   </button>
@@ -295,38 +598,8 @@ export default function HomePage() {
               </button>
             </div>
           )}
-        </>
+        </div>
       )}
-
-      <ComponentConfigurator
-        mode="satuan"
-        products={products}
-        selection={satuanSelection}
-        onChange={setSatuanSelection}
-        cartFeedback={satuanCartFeedback}
-        onOpenCart={() => setCheckoutMode("cart")}
-        onAddToCart={(build) => {
-          if (!build || build.totalItems <= 0) return false;
-          const ok = addCustomToCart(null, build, 1);
-          if (ok) {
-            setSatuanCartFeedback(
-              `Komponen (${build.totalItems} item) masuk ke keranjang.`
-            );
-            if (feedbackTimerRef.current) {
-              clearTimeout(feedbackTimerRef.current);
-            }
-            feedbackTimerRef.current = setTimeout(() => {
-              setSatuanCartFeedback("");
-            }, 3200);
-          }
-          return ok;
-        }}
-        onProceedCheckout={(build) => {
-          if (!build || build.totalItems <= 0) return;
-          startDirectCheckout(null, build, 1);
-          navigate("/cart");
-        }}
-      />
     </div>
   );
 }

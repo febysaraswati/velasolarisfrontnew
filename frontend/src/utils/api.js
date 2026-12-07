@@ -114,6 +114,7 @@ export function mapOrderFromApi(order) {
     return {
         id: order.order_number || order.order_id,
         order_id: order.order_id,
+        user_id: order.user_id ?? null,
         customer_name: order.customer_name,
         phone: order.phone,
         address: [order.address, order.city, order.province, order.postal_code]

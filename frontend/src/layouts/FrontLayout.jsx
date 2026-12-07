@@ -44,7 +44,7 @@ export default function FrontLayout() {
             : "border-slate-200 bg-white/90"
         }`}
       >
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-10">
           <Link
             to="/"
             onClick={closeMobileMenu}
@@ -269,12 +269,12 @@ export default function FrontLayout() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
+      <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-8 sm:px-6 lg:px-10">
         <Outlet />
       </main>
 
       <footer className="mt-16 border-t border-slate-200 bg-slate-900 text-slate-300">
-        <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:px-6 md:grid-cols-3">
+        <div className="mx-auto grid max-w-[1440px] gap-8 px-4 py-10 sm:px-6 lg:px-10 md:grid-cols-3">
           <div>
             <div className="flex items-center gap-2.5">
               <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg">

@@ -7,17 +7,15 @@ import {
   ShoppingCart,
   ArrowLeft,
   ShieldCheck,
-  SlidersHorizontal,
   MapPin,
   CreditCard,
   CheckCircle2,
   Zap,
 } from "lucide-react";
-import { useAuth, useCatalog, useCartOrder } from "../../context/StoreContext";
-import { calculatePackageBuild } from "../../data/componentCatalog";
+import { useAuth, useCartOrder } from "../../context/StoreContext";
 import { formatRupiah } from "../../utils/formatters";
 import ProductImage from "../../components/ProductImage";
-import ComponentConfigurator from "../../components/ComponentConfigurator";
+import ComponentIllustration from "../../components/ComponentIllustration";
 
 const PAYMENT_METHODS = [
   {
@@ -66,7 +64,6 @@ function QtyStepper({ qty, max, onChange }) {
 
 export default function CartCheckoutPage() {
   const { currentUser } = useAuth();
-  const { products } = useCatalog();
   const {
     cart,
     customCartItems,
@@ -74,16 +71,10 @@ export default function CartCheckoutPage() {
     setDirectCheckoutItem,
     cartCount,
     updateCartQty,
-    addCustomToCart,
     updateCustomCartQty,
     removeCustomCartItem,
-    updateDirectCheckoutItem,
     clearDirectCheckout,
     createOrder,
-    selectedBaseProductId,
-    selectBasePackage,
-    customComponents,
-    setCustomComponents,
     checkoutMode,
     setCheckoutMode,
   } = useCartOrder();
@@ -99,21 +90,11 @@ export default function CartCheckoutPage() {
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
-  const [editingDirect, setEditingDirect] = useState(false);
-  const [showAddCustomPanel, setShowAddCustomPanel] = useState(false);
 
   const customerName = customerNameInput ?? currentUser?.name ?? "";
 
   const isDirectMode = checkoutMode === "direct" && Boolean(directCheckoutItem);
   const hasCartItems = cart.length > 0 || customCartItems.length > 0;
-  const isStandaloneCustomMode = checkoutMode === "custom" && !isDirectMode;
-
-  const baseProduct =
-    products.find((p) => Number(p.id) === Number(selectedBaseProductId)) ||
-    products[0] ||
-    null;
-
-  const customBuild = calculatePackageBuild(baseProduct, customComponents);
 
   const cartStandardTotal = cart.reduce(
     (sum, item) => sum + item.product.price * item.qty,
@@ -129,48 +110,7 @@ export default function CartCheckoutPage() {
 
   const activeTotalPrice = isDirectMode
     ? directTotal
-    : isStandaloneCustomMode
-    ? customBuild.totalPrice
     : cartStandardTotal + cartCustomTotal;
-
-  const openDirectEditor = () => {
-    if (!editingDirect && directCheckoutItem) {
-      if (directCheckoutItem.base_product_id) {
-        const found = products.find(
-          (p) => Number(p.id) === Number(directCheckoutItem.base_product_id)
-        );
-        if (found) {
-          selectBasePackage(found, directCheckoutItem.counts);
-        } else {
-          setCustomComponents(directCheckoutItem.counts);
-        }
-      } else {
-        setCustomComponents(directCheckoutItem.counts);
-      }
-    }
-    setEditingDirect((prev) => !prev);
-  };
-
-  const applyDirectEditor = () => {
-    if (customBuild.totalItems <= 0) return;
-    updateDirectCheckoutItem(
-      customBuild.purchaseType === "package" ? baseProduct : null,
-      customBuild
-    );
-    setEditingDirect(false);
-  };
-
-  const handleAppendCustomToCart = () => {
-    if (customBuild.totalItems <= 0) return;
-    const ok = addCustomToCart(
-      customBuild.purchaseType === "package" ? baseProduct : null,
-      customBuild,
-      1
-    );
-    if (ok) {
-      setShowAddCustomPanel(false);
-    }
-  };
 
   const updateDirectQty = (nextQty) => {
     if (!directCheckoutItem) return;
@@ -193,12 +133,7 @@ export default function CartCheckoutPage() {
       return;
     }
 
-    if (isStandaloneCustomMode && customBuild.totalItems <= 0) {
-      setError("Pilih minimal 1 komponen sebelum membuat pesanan.");
-      return;
-    }
-
-    if (!isDirectMode && !isStandaloneCustomMode && !hasCartItems) {
+    if (!isDirectMode && !hasCartItems) {
       setError("Keranjang masih kosong.");
       return;
     }
@@ -216,23 +151,6 @@ export default function CartCheckoutPage() {
           paymentMethod,
           notes: notes.trim(),
           directItem: directCheckoutItem,
-          directCheckout: true,
-        });
-      } else if (isStandaloneCustomMode) {
-        await createOrder({
-          customerName: customerName.trim(),
-          phone: phone.trim(),
-          address: address.trim(),
-          city: city.trim(),
-          province: province.trim(),
-          postalCode: postalCode.trim(),
-          paymentMethod,
-          notes: notes.trim(),
-          baseProductId:
-            customBuild.purchaseType === "package"
-              ? baseProduct?.id ?? null
-              : null,
-          customComponents: customBuild.counts,
           directCheckout: true,
         });
       } else {
@@ -257,7 +175,7 @@ export default function CartCheckoutPage() {
     }
   };
 
-  if (!isDirectMode && !hasCartItems && !isStandaloneCustomMode) {
+  if (!isDirectMode && !hasCartItems) {
     return (
       <div className="mx-auto max-w-xl rounded-2xl border border-slate-200 bg-white p-10 text-center">
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100 text-slate-500">
@@ -267,24 +185,16 @@ export default function CartCheckoutPage() {
           Keranjang Masih Kosong
         </h1>
         <p className="mt-1.5 text-sm text-slate-600">
-          Pilih paket PLTS dari katalog atau atur sendiri komponen panel surya,
-          inverter, dan baterai Anda.
+          Pilih paket atau komponen PLTS dari katalog terlebih dahulu sebelum
+          melakukan checkout.
         </p>
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
           <Link
             to="/"
-            className="rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800"
+            className="rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-amber-400"
           >
-            Lihat Katalog Paket
+            Lihat Katalog Produk
           </Link>
-          <button
-            type="button"
-            onClick={() => setCheckoutMode("custom")}
-            className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-amber-400"
-          >
-            <SlidersHorizontal className="h-4 w-4" />
-            Atur Komponen Sendiri
-          </button>
           <Link
             to="/orders"
             className="rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
@@ -300,12 +210,7 @@ export default function CartCheckoutPage() {
     "mt-1 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20";
 
   const canSubmit =
-    !submitting &&
-    (isDirectMode
-      ? Boolean(directCheckoutItem)
-      : isStandaloneCustomMode
-      ? customBuild.totalItems > 0
-      : hasCartItems);
+    !submitting && (isDirectMode ? Boolean(directCheckoutItem) : hasCartItems);
 
   return (
     <div className="space-y-6">
@@ -318,13 +223,11 @@ export default function CartCheckoutPage() {
             <ArrowLeft className="h-3.5 w-3.5" /> Kembali ke katalog
           </Link>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
-            {isDirectMode || isStandaloneCustomMode ? "Checkout" : "Keranjang"}
+            {isDirectMode ? "Checkout" : "Keranjang"}
           </h1>
           <p className="mt-0.5 text-xs text-slate-500">
             {isDirectMode
               ? "Periksa produk atau komponen pilihan Anda lalu lengkapi lokasi pemasangan."
-              : isStandaloneCustomMode
-              ? "Atur komponen sesuai kebutuhan daya Anda sebelum pesan."
               : "Tinjau item di keranjang Anda sebelum membuat pesanan."}
           </p>
         </div>
@@ -338,35 +241,6 @@ export default function CartCheckoutPage() {
             >
               <ShoppingCart className="h-3.5 w-3.5" />
               <span>Lihat Keranjang ({cartCount})</span>
-            </button>
-          )}
-
-          {isStandaloneCustomMode && (
-            <button
-              type="button"
-              onClick={() => setCheckoutMode("cart")}
-              className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
-            >
-              Kembali ke Keranjang ({cartCount})
-            </button>
-          )}
-
-          {!isDirectMode && !isStandaloneCustomMode && (
-            <button
-              type="button"
-              onClick={() => setShowAddCustomPanel((prev) => !prev)}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
-                showAddCustomPanel
-                  ? "border-amber-500 bg-amber-50 text-amber-800"
-                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-              }`}
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" />
-              <span>
-                {showAddCustomPanel
-                  ? "Tutup Konfigurator"
-                  : "+ Rakit / Tambah Komponen"}
-              </span>
             </button>
           )}
         </div>
@@ -390,27 +264,25 @@ export default function CartCheckoutPage() {
                     Detail Pesanan
                   </h2>
                 </div>
-                <button
-                  type="button"
-                  onClick={openDirectEditor}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-amber-400 hover:text-amber-700"
-                >
-                  <SlidersHorizontal className="h-3.5 w-3.5" />
-                  <span>
-                    {editingDirect ? "Tutup Ubah Komponen" : "Ubah Komponen"}
-                  </span>
-                </button>
               </div>
 
               <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-4">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                   <div className="flex items-start gap-4">
-                    <div className="h-20 w-24 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-white">
-                      <ProductImage
-                        product={directCheckoutItem.product_snapshot}
-                        alt={directCheckoutItem.title}
-                        className="h-full w-full object-cover"
-                      />
+                    <div className="flex h-20 w-24 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white">
+                      {directCheckoutItem.product_snapshot?.component_slug ? (
+                        <ComponentIllustration
+                          slug={directCheckoutItem.product_snapshot.component_slug}
+                          name={directCheckoutItem.title}
+                          className="h-16 w-16"
+                        />
+                      ) : (
+                        <ProductImage
+                          product={directCheckoutItem.product_snapshot}
+                          alt={directCheckoutItem.title}
+                          className="h-full w-full object-cover"
+                        />
+                      )}
                     </div>
                     <div className="min-w-0">
                       <span
@@ -485,84 +357,11 @@ export default function CartCheckoutPage() {
                 )}
               </div>
 
-              {editingDirect && (
-                <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/30 p-3">
-                  <ComponentConfigurator
-                    mode="checkout"
-                    products={products}
-                    selectedProductId={baseProduct?.id}
-                    onSelectProduct={selectBasePackage}
-                    selection={customComponents}
-                    onChange={setCustomComponents}
-                  />
-                  <div className="flex flex-wrap items-center justify-end gap-2 px-1">
-                    <button
-                      type="button"
-                      onClick={() => setEditingDirect(false)}
-                      className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-                    >
-                      Batal
-                    </button>
-                    <button
-                      type="button"
-                      disabled={customBuild.totalItems === 0}
-                      onClick={applyDirectEditor}
-                      className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50"
-                    >
-                      Terapkan Perubahan ({formatRupiah(customBuild.totalPrice)})
-                    </button>
-                  </div>
-                </div>
-              )}
             </section>
           )}
 
-          {isStandaloneCustomMode && (
-            <ComponentConfigurator
-              mode="checkout"
-              products={products}
-              selectedProductId={baseProduct?.id}
-              onSelectProduct={selectBasePackage}
-              selection={customComponents}
-              onChange={setCustomComponents}
-            />
-          )}
-
-          {!isDirectMode && !isStandaloneCustomMode && (
+          {!isDirectMode && (
             <>
-              {showAddCustomPanel && (
-                <div className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50/30 p-3">
-                  <ComponentConfigurator
-                    mode="checkout"
-                    products={products}
-                    selectedProductId={baseProduct?.id}
-                    onSelectProduct={selectBasePackage}
-                    selection={customComponents}
-                    onChange={setCustomComponents}
-                  />
-                  <div className="flex flex-wrap items-center justify-end gap-2 px-1">
-                    <button
-                      type="button"
-                      onClick={() => setShowAddCustomPanel(false)}
-                      className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-                    >
-                      Tutup
-                    </button>
-                    <button
-                      type="button"
-                      disabled={customBuild.totalItems === 0}
-                      onClick={handleAppendCustomToCart}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50"
-                    >
-                      <ShoppingCart className="h-3.5 w-3.5" />
-                      <span>
-                        Tambahkan ke Keranjang ({formatRupiah(customBuild.totalPrice)})
-                      </span>
-                    </button>
-                  </div>
-                </div>
-              )}
-
               <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
                 <div className="border-b border-slate-100 pb-3">
                   <p className="text-xs font-semibold text-amber-700">
@@ -644,12 +443,20 @@ export default function CartCheckoutPage() {
                     >
                       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex items-center gap-4">
-                          <div className="h-20 w-24 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-white">
-                            <ProductImage
-                              product={item.product_snapshot}
-                              alt={item.title}
-                              className="h-full w-full object-cover"
-                            />
+                          <div className="flex h-20 w-24 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white">
+                            {item.product_snapshot?.component_slug ? (
+                              <ComponentIllustration
+                                slug={item.product_snapshot.component_slug}
+                                name={item.title}
+                                className="h-16 w-16"
+                              />
+                            ) : (
+                              <ProductImage
+                                product={item.product_snapshot}
+                                alt={item.title}
+                                className="h-full w-full object-cover"
+                              />
+                            )}
                           </div>
                           <div className="min-w-0">
                             <span
@@ -898,58 +705,7 @@ export default function CartCheckoutPage() {
               </>
             )}
 
-            {isStandaloneCustomMode && (
-              <>
-                {customBuild.purchaseType === "package" && baseProduct && (
-                  <div className="flex items-center gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-2.5">
-                    <div className="h-12 w-16 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-slate-100">
-                      <ProductImage
-                        product={baseProduct}
-                        className="h-full w-full object-cover"
-                      />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-bold text-slate-900">
-                        {baseProduct.name}
-                      </p>
-                      <p className="text-[11px] text-slate-500 tabular-nums">
-                        {customBuild.totalWp.toLocaleString("id-ID")} Wp •{" "}
-                        {customBuild.totalKwh} kWh
-                      </p>
-                    </div>
-                  </div>
-                )}
-                {customBuild.breakdown
-                  .filter((item) =>
-                    customBuild.purchaseType === "component"
-                      ? item.qty > 0
-                      : true
-                  )
-                  .map((item) => (
-                    <div
-                      key={item.key}
-                      className="flex items-center justify-between gap-2 text-slate-600"
-                    >
-                      <span>
-                        <strong className="text-slate-900">{item.qty}×</strong>{" "}
-                        {item.name}
-                        {item.tierKey ? ` (${item.tierKey.toUpperCase()})` : ""}
-                      </span>
-                      <span className="font-medium text-slate-700 tabular-nums">
-                        {customBuild.purchaseType === "component"
-                          ? formatRupiah(item.subtotal)
-                          : item.deltaQty === 0 && item.deltaPrice === 0
-                          ? "Termasuk"
-                          : `${item.deltaPrice > 0 ? "+" : "-"} ${formatRupiah(
-                              Math.abs(item.deltaPrice)
-                            )}`}
-                      </span>
-                    </div>
-                  ))}
-              </>
-            )}
-
-            {!isDirectMode && !isStandaloneCustomMode && (
+            {!isDirectMode && (
               <>
                 {cart.map(({ product, qty }) => (
                   <div
@@ -1028,35 +784,6 @@ export default function CartCheckoutPage() {
 
           {/* Total Biaya */}
           <div className="space-y-2 rounded-xl border border-slate-100 bg-slate-50/80 p-4 text-sm">
-            {isStandaloneCustomMode &&
-              customBuild.purchaseType === "package" &&
-              baseProduct && (
-                <div className="flex justify-between text-xs text-slate-600">
-                  <span>Paket Dasar ({baseProduct.name})</span>
-                  <span className="font-medium text-slate-900 tabular-nums">
-                    {formatRupiah(customBuild.basePrice)}
-                  </span>
-                </div>
-              )}
-
-            {isStandaloneCustomMode &&
-              customBuild.purchaseType === "package" &&
-              customBuild.adjustmentTotal !== 0 && (
-                <div className="flex justify-between text-xs text-slate-600">
-                  <span>Penyesuaian Komponen</span>
-                  <span
-                    className={`font-semibold tabular-nums ${
-                      customBuild.adjustmentTotal > 0
-                        ? "text-amber-700"
-                        : "text-emerald-700"
-                    }`}
-                  >
-                    {customBuild.adjustmentTotal > 0 ? "+" : "-"}{" "}
-                    {formatRupiah(Math.abs(customBuild.adjustmentTotal))}
-                  </span>
-                </div>
-              )}
-
             <div className="flex justify-between text-xs text-slate-600">
               <span>Biaya Survei & Pengiriman</span>
               <span className="font-semibold text-emerald-700">Gratis</span>

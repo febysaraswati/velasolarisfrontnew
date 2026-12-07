@@ -182,7 +182,7 @@ export default function ComponentConfigurator({
           </h2>
           <p className="mt-0.5 text-xs text-slate-500">
             {isSatuanOnly
-              ? "Pilih komponen yang Anda butuhkan mulai dari 1 unit saja. Untuk paket lengkap, silakan pilih paket produk di atas."
+              ? "Pilih komponen panel surya, inverter, atau baterai mulai dari 1 unit sesuai kebutuhan Anda."
               : "Pilih paket lengkap atau beralih ke mode satuan untuk membeli mulai dari 1 komponen saja."}
           </p>
         </div>

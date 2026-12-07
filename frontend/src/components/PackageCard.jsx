@@ -3,9 +3,8 @@ import { Zap, ShieldCheck, Star, Sun } from "lucide-react";
 import { formatRupiah } from "../utils/formatters";
 import { toProductSlug } from "../utils/productSlug";
 import ProductImage from "./ProductImage";
-import CartIconButton from "./CartIconButton";
 
-export default function PackageCard({ pkg, reviews = [], onAddToCart }) {
+export default function PackageCard({ pkg, reviews = [] }) {
   const productReviews = reviews.filter(
     (rev) => Number(rev.product_id) === Number(pkg.id)
   );
@@ -64,10 +63,7 @@ export default function PackageCard({ pkg, reviews = [], onAddToCart }) {
                 <span className="text-slate-500">({reviewCount} ulasan)</span>
               </div>
             ) : (
-              <span className="inline-flex items-center gap-1 text-slate-400">
-                <Star className="h-3.5 w-3.5 text-slate-300" />
-                Belum ada rating
-              </span>
+              <span />
             )}
             <span
               className={`inline-flex items-center gap-1.5 font-medium ${
@@ -112,18 +108,13 @@ export default function PackageCard({ pkg, reviews = [], onAddToCart }) {
             {formatRupiah(pkg.price)}
           </p>
 
-          <div className="mt-3.5 flex items-center gap-2">
+          <div className="mt-3.5">
             <Link
               to={detailUrl}
-              className="inline-flex flex-1 items-center justify-center rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 active:scale-[0.99]"
+              className="inline-flex w-full items-center justify-center rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 active:scale-[0.99]"
             >
               Detail
             </Link>
-            <CartIconButton
-              disabled={isOutOfStock}
-              onAdd={() => onAddToCart(pkg, 1)}
-              title={isOutOfStock ? "Stok habis" : `Masukkan ${pkg.name} ke keranjang`}
-            />
           </div>
         </div>
       </div>

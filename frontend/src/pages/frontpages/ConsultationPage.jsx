@@ -1,204 +1,475 @@
-import { useEffect, useState } from "react";
-import { useAuth, useEngagement } from "../../context/StoreContext";
+import { useMemo, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
+import {
+  ArrowRight,
+  BatteryCharging,
+  CheckCircle2,
+  Cpu,
+  ShieldCheck,
+  Sun,
+  Zap,
+} from "lucide-react";
+import { useAuth, useCatalog, useEngagement } from "../../context/StoreContext";
+import { formatRupiah } from "../../utils/formatters";
+import { toProductSlug } from "../../utils/productSlug";
+import ProductImage from "../../components/ProductImage";
 
 export default function ConsultationPage() {
+  const location = useLocation();
   const { currentUser } = useAuth();
-  const { addConsultation, addFeedback } = useEngagement();
+  const { products } = useCatalog();
+  const { addConsultation } = useEngagement();
 
-  const [name, setName] = useState(currentUser?.name || "");
-  const [email, setEmail] = useState(currentUser?.email || "");
+  const preselectedPkgId = location.state?.packageId ?? null;
+  const preselectedPkgName = location.state?.packageName ?? "";
+  const hasPreselectedPackage = Boolean(preselectedPkgId || preselectedPkgName);
+
+  const [selectedPkgId, setSelectedPkgId] = useState(null);
+  const [customMode, setCustomMode] = useState(false);
+
+  const [nameInput, setNameInput] = useState(null);
+  const [emailInput, setEmailInput] = useState(null);
   const [phone, setPhone] = useState("");
   const [monthlyBill, setMonthlyBill] = useState("");
-  const [message, setMessage] = useState("");
+  const [customMessage, setCustomMessage] = useState(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [consultSaved, setConsultSaved] = useState(false);
   const [consultError, setConsultError] = useState("");
 
-  const [fbName, setFbName] = useState("");
-  const [fbMessage, setFbMessage] = useState("");
-  const [fbSaved, setFbSaved] = useState(false);
+  const resolvedPkg = useMemo(() => {
+    if (!products.length) return null;
 
-  useEffect(() => {
-    if (currentUser) {
-      setName((prev) => prev || currentUser.name || "");
-      setEmail((prev) => prev || currentUser.email || "");
+    if (hasPreselectedPackage) {
+      if (preselectedPkgId !== null && preselectedPkgId !== undefined) {
+        const byId = products.find(
+          (p) => String(p.id) === String(preselectedPkgId)
+        );
+        if (byId) return byId;
+      }
+
+      if (preselectedPkgName) {
+        const byName = products.find(
+          (p) =>
+            String(p.name || "").toLowerCase() ===
+            String(preselectedPkgName).toLowerCase()
+        );
+        if (byName) return byName;
+      }
+
+      return products[0] || null;
     }
-  }, [currentUser]);
+
+    if (customMode) return null;
+
+    if (selectedPkgId !== null && selectedPkgId !== undefined) {
+      const bySelected = products.find(
+        (p) => String(p.id) === String(selectedPkgId)
+      );
+      if (bySelected) return bySelected;
+    }
+
+    return products[0] || null;
+  }, [
+    products,
+    hasPreselectedPackage,
+    preselectedPkgId,
+    preselectedPkgName,
+    customMode,
+    selectedPkgId,
+  ]);
+
+  const isPackageShown = Boolean(resolvedPkg) && (!customMode || hasPreselectedPackage);
+  const nameValue = nameInput ?? currentUser?.name ?? "";
+  const emailValue = emailInput ?? currentUser?.email ?? "";
+
+  const defaultMessage = useMemo(() => {
+    if (!isPackageShown || !resolvedPkg) {
+      return "Saya ingin berkonsultasi untuk menentukan kapasitas sistem PLTS yang sesuai dengan kebutuhan listrik lokasi saya.";
+    }
+    return `Saya ingin berkonsultasi mengenai ${resolvedPkg.name} untuk kebutuhan pemasangan dan survei lokasi.`;
+  }, [isPackageShown, resolvedPkg]);
+
+  const messageValue = customMessage !== null ? customMessage : defaultMessage;
+
+  const productionText = resolvedPkg?.specs?.daily_est
+    ? resolvedPkg.specs.daily_est
+    : resolvedPkg?.energy_per_day
+      ? `± ${resolvedPkg.energy_per_day} kWh / hari`
+      : "-";
+
+  const handleSelectPackage = (pkgId) => {
+    setCustomMode(false);
+    setSelectedPkgId(pkgId);
+    setCustomMessage(null);
+  };
+
+  const handleSelectGeneralMode = () => {
+    setCustomMode(true);
+    setCustomMessage(null);
+  };
 
   const handleConsultSubmit = async (e) => {
     e.preventDefault();
     setConsultError("");
+    setConsultSaved(false);
+
     if (!currentUser || !localStorage.getItem("vs_token")) {
       setConsultError("Silakan Masuk terlebih dahulu untuk mengirim konsultasi.");
       return;
     }
 
+    const activePkg = isPackageShown ? resolvedPkg : null;
+
+    setIsSubmitting(true);
     try {
       await addConsultation({
-        customer_name: name.trim(),
-        email: email.trim(),
+        customer_name: nameValue.trim(),
+        email: emailValue.trim(),
         phone: phone.trim(),
         monthly_electricity_bill: monthlyBill ? Number(monthlyBill) : null,
-        message: message.trim(),
+        product_id: activePkg?.id || null,
+        system_type: activePkg?.system_type || null,
+        message: messageValue.trim(),
       });
       setPhone("");
       setMonthlyBill("");
-      setMessage("");
+      setCustomMessage("");
       setConsultSaved(true);
-      setTimeout(() => setConsultSaved(false), 2500);
     } catch (err) {
-      setConsultError(err.message);
+      setConsultError(err.message || "Gagal mengirim permintaan konsultasi.");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
-  const handleFeedbackSubmit = (e) => {
-    e.preventDefault();
-    addFeedback({ name: fbName, message: fbMessage });
-    setFbName("");
-    setFbMessage("");
-    setFbSaved(true);
-    setTimeout(() => setFbSaved(false), 2500);
-  };
-
   return (
-    <div className="grid gap-8 lg:grid-cols-2">
-      <div className="rounded-2xl border border-slate-200 bg-white p-6">
-        <h1 className="text-xl font-bold text-slate-900">
-          Konsultasi Sistem PLTS
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Sampaikan kebutuhan beban listrik atau kondisi lokasi untuk dicocokkan
-          dengan paket 2600–7800 Wp.
-        </p>
-
-        <form onSubmit={handleConsultSubmit} className="mt-5 space-y-4">
+    <div className="space-y-6">
+      <div className="grid items-start gap-7 lg:grid-cols-12">
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-5">
           <div>
-            <label className="block text-xs font-semibold text-slate-700">
-              Nama
-            </label>
-            <input
-              type="text"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">
+              <Sun className="h-3.5 w-3.5 text-amber-600" />
+              Paket Pilihan Konsultasi
+            </span>
+            <h2 className="mt-2.5 text-xl font-bold text-slate-900">
+              Paket yang Dikonsultasikan
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">
+              {hasPreselectedPackage
+                ? "Ringkasan paket PLTS yang Anda pilih untuk dikonsultasikan dengan tim teknis kami."
+                : "Pilih paket PLTS atau konsultasi umum sebelum mengirim permintaan konsultasi."}
+            </p>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700">
-                Email
-              </label>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="nama@email.com"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
+
+          {!hasPreselectedPackage && (
+            <div className="mt-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Pilih Paket / Topik
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {products.map((pkg) => {
+                  const isActive =
+                    !customMode &&
+                    resolvedPkg &&
+                    String(resolvedPkg.id) === String(pkg.id);
+                  return (
+                    <button
+                      key={pkg.id}
+                      type="button"
+                      onClick={() => handleSelectPackage(pkg.id)}
+                      className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                        isActive
+                          ? "border-amber-500 bg-amber-50 text-amber-900 shadow-xs"
+                          : "border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 hover:bg-white"
+                      }`}
+                    >
+                      {Number(pkg.capacity_wp || 0).toLocaleString("id-ID")} Wp
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={handleSelectGeneralMode}
+                  className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                    customMode
+                      ? "border-slate-900 bg-slate-900 text-white"
+                      : "border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 hover:bg-white"
+                  }`}
+                >
+                  Belum Pilih Paket
+                </button>
+              </div>
             </div>
+          )}
+
+          {isPackageShown && resolvedPkg ? (
+            <div className="mt-5 space-y-4">
+              <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
+                <ProductImage
+                  product={resolvedPkg}
+                  alt={resolvedPkg.name}
+                  className="h-full w-full object-cover"
+                />
+                <div className="absolute left-3 top-3 flex flex-wrap items-center gap-1.5">
+                  <span className="rounded-lg bg-slate-950/80 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur-xs">
+                    {Number(resolvedPkg.capacity_wp || 0).toLocaleString("id-ID")}{" "}
+                    Wp • {resolvedPkg.system_type || "Off-Grid"}
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <h3 className="text-lg font-bold text-slate-900">
+                  {resolvedPkg.name}
+                </h3>
+                <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                  {resolvedPkg.summary ||
+                    `Sistem PLTS ${resolvedPkg.system_type || "Off-Grid Hybrid"} dengan kapasitas ${Number(resolvedPkg.capacity_wp || 0).toLocaleString("id-ID")} Wp siap survei & instalasi.`}
+                </p>
+
+                <Link
+                  to={`/packages/${toProductSlug(resolvedPkg)}`}
+                  className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-amber-700 hover:text-amber-800"
+                >
+                  Lihat spesifikasi lengkap paket
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 text-xs sm:grid-cols-2">
+                <div className="flex items-start gap-2">
+                  <Zap className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+                  <div>
+                    <p className="font-semibold text-slate-700">Panel Surya</p>
+                    <p className="text-slate-600">
+                      {resolvedPkg.specs?.panels || "-"}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-2">
+                  <Cpu className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-600" />
+                  <div>
+                    <p className="font-semibold text-slate-700">Inverter</p>
+                    <p className="text-slate-600">
+                      {resolvedPkg.specs?.inverter || "-"}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-2">
+                  <BatteryCharging className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                  <div>
+                    <p className="font-semibold text-slate-700">Baterai</p>
+                    <p className="text-slate-600">
+                      {resolvedPkg.specs?.battery || "-"}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-2">
+                  <Sun className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500" />
+                  <div>
+                    <p className="font-semibold text-slate-700">Produksi</p>
+                    <p className="text-slate-600">{productionText}</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-4">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-xs font-semibold text-slate-700">
+                    Estimasi Harga Paket
+                  </span>
+                  <span className="text-lg font-extrabold text-slate-900 tabular-nums">
+                    {formatRupiah(resolvedPkg.price)}
+                  </span>
+                </div>
+                <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-slate-600">
+                  <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                  Konsultasi gratis — tidak dikenakan biaya sebelum kesepakatan
+                  survei &amp; instalasi.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-5 space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-5">
+              <p className="text-sm font-bold text-slate-900">
+                Konsultasi Penentuan Kapasitas PLTS
+              </p>
+              <p className="text-xs leading-relaxed text-slate-600">
+                Belum yakin paket mana yang cocok? Isi perkiraan tagihan listrik
+                bulanan serta detail beban listrik di formulir sebelah kanan,
+                lalu tim VelaSolaris akan merekomendasikan kapasitas 2.600–7.800
+                Wp yang paling efisien.
+              </p>
+              <ul className="space-y-1.5 pt-1 text-xs text-slate-700">
+                <li className="flex items-center gap-2">
+                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                  Analisis daya PLN &amp; profil penggunaan siang/malam
+                </li>
+                <li className="flex items-center gap-2">
+                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                  Rekomendasi kapasitas panel, inverter, &amp; baterai
+                </li>
+                <li className="flex items-center gap-2">
+                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                  Estimasi biaya instalasi &amp; jadwal survei teknis
+                </li>
+              </ul>
+            </div>
+          )}
+        </section>
+
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-7">
+          <h1 className="text-xl font-bold text-slate-900">
+            Konsultasi Sistem PLTS
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Lengkapi data kontak dan kebutuhan lokasi Anda agar tim teknis kami
+            dapat menyiapkan rekomendasi paket yang tepat.
+          </p>
+
+          {isPackageShown && resolvedPkg && (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-900">
+              <span>
+                Paket dipilih: <strong>{resolvedPkg.name}</strong>
+              </span>
+              <span className="font-bold text-amber-950 tabular-nums">
+                {formatRupiah(resolvedPkg.price)}
+              </span>
+            </div>
+          )}
+
+          <form onSubmit={handleConsultSubmit} className="mt-5 space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-700">
-                No. WhatsApp / Telepon
+              <label
+                htmlFor="consult-name"
+                className="block text-xs font-semibold text-slate-700"
+              >
+                Nama Lengkap
               </label>
               <input
+                id="consult-name"
                 type="text"
                 required
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="08xxxxxxxxxx"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                value={nameValue}
+                onChange={(e) => setNameInput(e.target.value)}
+                placeholder="Nama lengkap Anda"
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-amber-500 focus:outline-none"
               />
             </div>
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-700">
-              Perkiraan Tagihan Listrik / Bulan (IDR)
-            </label>
-            <input
-              type="number"
-              min={0}
-              value={monthlyBill}
-              onChange={(e) => setMonthlyBill(e.target.value)}
-              placeholder="Contoh: 1500000"
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-700">
-              Detail Kebutuhan
-            </label>
-            <textarea
-              rows={3}
-              required
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-          </div>
-          {consultError && (
-            <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-600">
-              {consultError}
-            </p>
-          )}
-          <button
-            type="submit"
-            className="rounded-lg bg-amber-500 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-amber-400"
-          >
-            Kirim Konsultasi
-          </button>
-          {consultSaved && (
-            <p className="text-xs font-medium text-emerald-700">
-              Permintaan konsultasi tercatat di Riwayat.
-            </p>
-          )}
-        </form>
-      </div>
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-6">
-        <h2 className="text-xl font-bold text-slate-900">Kirim Feedback</h2>
-        <p className="mt-1 text-sm text-slate-600">
-          Ada saran atau masukan soal katalog dan layanan VelaSolaris? Tulis di
-          sini.
-        </p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="consult-email"
+                  className="block text-xs font-semibold text-slate-700"
+                >
+                  Email
+                </label>
+                <input
+                  id="consult-email"
+                  type="email"
+                  required
+                  value={emailValue}
+                  onChange={(e) => setEmailInput(e.target.value)}
+                  placeholder="nama@email.com"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-amber-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="consult-phone"
+                  className="block text-xs font-semibold text-slate-700"
+                >
+                  No. WhatsApp / Telepon
+                </label>
+                <input
+                  id="consult-phone"
+                  type="text"
+                  required
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="08xxxxxxxxxx"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-amber-500 focus:outline-none"
+                />
+              </div>
+            </div>
 
-        <form onSubmit={handleFeedbackSubmit} className="mt-5 space-y-4">
-          <div>
-            <label className="block text-xs font-semibold text-slate-700">
-              Nama
-            </label>
-            <input
-              type="text"
-              required
-              value={fbName}
-              onChange={(e) => setFbName(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-700">
-              Pesan Feedback
-            </label>
-            <textarea
-              rows={4}
-              required
-              value={fbMessage}
-              onChange={(e) => setFbMessage(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-          </div>
-          <button
-            type="submit"
-            className="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800"
-          >
-            Kirim Feedback
-          </button>
-          {fbSaved && (
-            <p className="text-xs font-medium text-emerald-700">
-              Feedback berhasil dikirim!
-            </p>
-          )}
-        </form>
+            <div>
+              <label
+                htmlFor="consult-bill"
+                className="block text-xs font-semibold text-slate-700"
+              >
+                Perkiraan Tagihan Listrik / Bulan (IDR)
+              </label>
+              <input
+                id="consult-bill"
+                type="number"
+                min={0}
+                value={monthlyBill}
+                onChange={(e) => setMonthlyBill(e.target.value)}
+                placeholder="Contoh: 1500000"
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-amber-500 focus:outline-none"
+              />
+              <p className="mt-1 text-[11px] text-slate-500">
+                Opsional, membantu tim menghitung rasio penghematan &amp;
+                kapasitas baterai yang sesuai.
+              </p>
+            </div>
+
+            <div>
+              <label
+                htmlFor="consult-message"
+                className="block text-xs font-semibold text-slate-700"
+              >
+                Detail Kebutuhan &amp; Lokasi Pemasangan
+              </label>
+              <textarea
+                id="consult-message"
+                rows={4}
+                required
+                value={messageValue}
+                onChange={(e) => setCustomMessage(e.target.value)}
+                placeholder="Jelaskan daya PLN terpasang, luas atap, lokasi kota/kabupaten, atau pertanyaan teknis..."
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-amber-500 focus:outline-none"
+              />
+            </div>
+
+            {consultError && (
+              <p className="rounded-lg bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-600">
+                {consultError}
+              </p>
+            )}
+
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="inline-flex items-center justify-center rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-bold text-slate-950 transition hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isSubmitting ? "Mengirim..." : "Kirim Konsultasi"}
+              </button>
+              <span className="text-xs text-slate-500">
+                Respon tim teknis dalam hari kerja via WhatsApp &amp; Riwayat
+                Konsultasi.
+              </span>
+            </div>
+
+            {consultSaved && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-800">
+                <span>
+                  Permintaan konsultasi berhasil dikirim dan tercatat di Riwayat.
+                </span>
+                <Link
+                  to="/orders"
+                  className="inline-flex items-center gap-1 font-bold text-emerald-900 underline underline-offset-2"
+                >
+                  Lihat Riwayat
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+            )}
+          </form>
+        </section>
       </div>
     </div>
   );

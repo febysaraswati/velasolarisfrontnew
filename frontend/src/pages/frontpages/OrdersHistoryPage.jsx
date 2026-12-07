@@ -12,6 +12,7 @@ import { useCartOrder, useCatalog, useEngagement } from "../../context/StoreCont
 import { formatRupiah } from "../../utils/formatters";
 import { toProductSlug } from "../../utils/productSlug";
 import ProductImage from "../../components/ProductImage";
+import ComponentIllustration from "../../components/ComponentIllustration";
 
 const ORDER_STATUS_STYLE = {
   pending: "bg-amber-50 text-amber-800 ring-amber-200/80",
@@ -212,11 +213,11 @@ export default function OrdersHistoryPage() {
                                 </Link>
                               ) : (
                                 <div
-                                  className={`h-14 w-20 shrink-0 overflow-hidden rounded-lg border border-slate-200 ${thumbBg}`}
+                                  className={`flex h-14 w-20 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 ${thumbBg}`}
                                 >
-                                  <ProductImage
-                                    product={matchedProduct}
-                                    className={thumbClass}
+                                  <ComponentIllustration
+                                    name={item.name}
+                                    className="h-11 w-11"
                                   />
                                 </div>
                               )}

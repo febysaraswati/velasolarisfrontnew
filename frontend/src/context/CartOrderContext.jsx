@@ -359,6 +359,113 @@ export function CartOrderProvider({ children }) {
     setCheckoutMode("cart");
   };
 
+  const buildComponentSnapshot = useCallback(
+    (component, variant, qty = 1, note = "") => {
+      const maxStock = Math.min(500, Math.max(1, Number(component?.stock || 20)));
+      const safeQty = Math.min(maxStock, Math.max(1, Number(qty) || 1));
+      const cleanNote = String(note || "").trim();
+      const variantLabel = variant?.label || "";
+      const title = `${component.shortName || component.name} — ${variantLabel}`;
+      const subtitleParts = [component.category, component.subCategory];
+      if (cleanNote) {
+        subtitleParts.push(`Catatan: ${cleanNote}`);
+      }
+
+      return {
+        item_kind: "catalog_component",
+        signature: JSON.stringify({
+          item_kind: "catalog_component",
+          component_slug: component.slug,
+          variant_key: variant.key,
+          note: cleanNote,
+        }),
+        component_slug: component.slug,
+        variant_key: variant.key,
+        variant_label: variantLabel,
+        note: cleanNote,
+        base_product_id: null,
+        product_snapshot: {
+          name: component.name,
+          component_slug: component.slug,
+          img_url: component.image || null,
+        },
+        category: component.category,
+        title,
+        subtitle: subtitleParts.join(" • "),
+        is_customized: false,
+        purchase_type: "component",
+        unit_price: Number(variant.price || 0),
+        qty: safeQty,
+        max_qty: maxStock,
+        components: [
+          {
+            key: component.slug,
+            name: component.shortName || component.name,
+            subtitle: variantLabel,
+            qty: 1,
+            price: Number(variant.price || 0),
+            subtotal: Number(variant.price || 0),
+            image: component.image || null,
+          },
+        ],
+      };
+    },
+    []
+  );
+
+  const addComponentToCart = (component, variant, qty = 1, note = "") => {
+    if (!localStorage.getItem("vs_token")) {
+      alert(
+        "Silakan Masuk atau Daftar akun terlebih dahulu untuk menambah ke keranjang."
+      );
+      return false;
+    }
+    if (!component || !variant) return false;
+    const snapshot = buildComponentSnapshot(component, variant, qty, note);
+    setCustomCartItems((prev) => {
+      const existing = prev.find(
+        (item) => item.signature === snapshot.signature
+      );
+      if (existing) {
+        return prev.map((item) =>
+          item.custom_id === existing.custom_id
+            ? {
+                ...item,
+                qty: Math.min(snapshot.max_qty, item.qty + snapshot.qty),
+              }
+            : item
+        );
+      }
+      return [
+        ...prev,
+        {
+          ...snapshot,
+          custom_id: `comp-${Date.now()}-${Math.random()
+            .toString(36)
+            .slice(2, 6)}`,
+        },
+      ];
+    });
+    return true;
+  };
+
+  const startComponentDirectCheckout = (
+    component,
+    variant,
+    qty = 1,
+    note = ""
+  ) => {
+    if (!component || !variant) return null;
+    const snapshot = buildComponentSnapshot(component, variant, qty, note);
+    const nextDirect = {
+      ...snapshot,
+      direct_id: `direct-${Date.now()}`,
+    };
+    setDirectCheckoutItem(nextDirect);
+    setCheckoutMode("direct");
+    return nextDirect;
+  };
+
   const updateCartQty = async (productId, qty) => {
     const target = cart.find((item) => item.product.id === productId);
     if (!target?.cart_item_id) return;
@@ -382,16 +489,30 @@ export function CartOrderProvider({ children }) {
     }
   };
 
-  const toApiCustomItemPayload = (item) => ({
-    base_product_id: item.base_product_id ? Number(item.base_product_id) : null,
-    purchase_type: item.purchase_type || "package",
-    solar_panel: Number(item.counts?.solar_panel || 0),
-    inverter: Number(item.counts?.inverter || 0),
-    battery: Number(item.counts?.battery || 0),
-    inverter_tier: item.counts?.inverter_tier || "6300",
-    battery_tier: item.counts?.battery_tier || "100ah",
-    quantity: Math.min(20, Math.max(1, Number(item.qty || 1))),
-  });
+  const toApiCustomItemPayload = (item) => {
+    if (item.item_kind === "catalog_component" || item.component_slug) {
+      return {
+        item_kind: "catalog_component",
+        component_slug: item.component_slug,
+        variant_key: item.variant_key,
+        quantity: Math.min(500, Math.max(1, Number(item.qty || 1))),
+        ...(item.note ? { note: String(item.note).slice(0, 200) } : {}),
+      };
+    }
+
+    return {
+      base_product_id: item.base_product_id
+        ? Number(item.base_product_id)
+        : null,
+      purchase_type: item.purchase_type || "package",
+      solar_panel: Number(item.counts?.solar_panel || 0),
+      inverter: Number(item.counts?.inverter || 0),
+      battery: Number(item.counts?.battery || 0),
+      inverter_tier: item.counts?.inverter_tier || "6300",
+      battery_tier: item.counts?.battery_tier || "100ah",
+      quantity: Math.min(20, Math.max(1, Number(item.qty || 1))),
+    };
+  };
 
   const createOrder = async ({
     customerName,
@@ -528,11 +649,13 @@ export function CartOrderProvider({ children }) {
         loadUserCartAndOrders,
         addToCart,
         addCustomToCart,
+        addComponentToCart,
         updateCartQty,
         updateCustomCartQty,
         removeCustomCartItem,
         updateCustomCartItemConfig,
         startDirectCheckout,
+        startComponentDirectCheckout,
         updateDirectCheckoutItem,
         clearDirectCheckout,
         createOrder,

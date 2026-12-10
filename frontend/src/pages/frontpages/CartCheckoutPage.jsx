@@ -19,19 +19,9 @@ import ComponentIllustration from "../../components/ComponentIllustration";
 
 const PAYMENT_METHODS = [
   {
-    value: "transfer_manual",
-    label: "Transfer Bank Manual",
-    desc: "BCA / Mandiri • Verifikasi tim admin",
-  },
-  {
-    value: "virtual_account",
-    label: "Virtual Account",
-    desc: "Konfirmasi otomatis 24 jam",
-  },
-  {
-    value: "qris",
-    label: "QRIS",
-    desc: "Scan via e-wallet atau mobile banking",
+    value: "midtrans",
+    label: "Midtrans – Pembayaran Online",
+    desc: "Pilih Virtual Account, QRIS, atau metode lain pada halaman pembayaran",
   },
 ];
 
@@ -75,6 +65,7 @@ export default function CartCheckoutPage() {
     removeCustomCartItem,
     clearDirectCheckout,
     createOrder,
+    createMidtransPayment,
     checkoutMode,
     setCheckoutMode,
   } = useCartOrder();
@@ -86,7 +77,7 @@ export default function CartCheckoutPage() {
   const [city, setCity] = useState("");
   const [province, setProvince] = useState("");
   const [postalCode, setPostalCode] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState("transfer_manual");
+  const [paymentMethod, setPaymentMethod] = useState("midtrans");
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -138,38 +129,100 @@ export default function CartCheckoutPage() {
       return;
     }
 
+    // Pastikan Snap.js sudah berhasil dimuat sebelum membuat pesanan.
+    if (!window.snap || typeof window.snap.pay !== "function") {
+      setError(
+        "Layanan pembayaran Midtrans belum siap. Muat ulang halaman dan coba kembali."
+      );
+      return;
+    }
+
     setSubmitting(true);
+    let createdOrder = null;
+
     try {
-      if (isDirectMode) {
-        await createOrder({
-          customerName: customerName.trim(),
-          phone: phone.trim(),
-          address: address.trim(),
-          city: city.trim(),
-          province: province.trim(),
-          postalCode: postalCode.trim(),
-          paymentMethod,
-          notes: notes.trim(),
-          directItem: directCheckoutItem,
-          directCheckout: true,
+      const checkoutResult = isDirectMode
+        ? await createOrder({
+            customerName: customerName.trim(),
+            phone: phone.trim(),
+            address: address.trim(),
+            city: city.trim(),
+            province: province.trim(),
+            postalCode: postalCode.trim(),
+            paymentMethod,
+            notes: notes.trim(),
+            directItem: directCheckoutItem,
+            directCheckout: true,
+          })
+        : await createOrder({
+            customerName: customerName.trim(),
+            phone: phone.trim(),
+            address: address.trim(),
+            city: city.trim(),
+            province: province.trim(),
+            postalCode: postalCode.trim(),
+            paymentMethod,
+            notes: notes.trim(),
+            customItems: customCartItems,
+            directCheckout: false,
+          });
+
+      createdOrder = checkoutResult?.order;
+      const orderId = createdOrder?.order_id;
+
+      if (!orderId) {
+        throw new Error(
+          "Pesanan berhasil diproses, tetapi ID pesanan dari server tidak ditemukan. Periksa riwayat pesanan."
+        );
+      }
+
+      // Minta Snap Token ke backend Laravel untuk pesanan yang baru dibuat.
+      const paymentResult = await createMidtransPayment(orderId);
+      const snapToken = paymentResult?.token || paymentResult?.snap_token;
+
+      if (!snapToken) {
+        throw new Error(
+          "Token pembayaran tidak diterima dari server. Pesanan tersimpan sebagai belum dibayar."
+        );
+      }
+
+      // Snap akan menampilkan pilihan pembayaran yang tersedia di akun Midtrans.
+      window.snap.pay(snapToken, {
+        onSuccess: () => {
+          navigate("/orders", {
+            state: { paymentResult: "success", orderId },
+          });
+        },
+        onPending: () => {
+          navigate("/orders", {
+            state: { paymentResult: "pending", orderId },
+          });
+        },
+        onError: () => {
+          navigate("/orders", {
+            state: { paymentResult: "error", orderId },
+          });
+        },
+        onClose: () => {
+          // Menutup popup tidak membatalkan pesanan; status tetap menunggu pembayaran.
+          navigate("/orders", {
+            state: { paymentResult: "closed", orderId },
+          });
+        },
+      });
+    } catch (err) {
+      if (createdOrder?.order_id) {
+        // Pesanan sudah tersimpan; arahkan ke riwayat agar customer dapat melihatnya.
+        navigate("/orders", {
+          state: {
+            paymentResult: "error",
+            orderId: createdOrder.order_id,
+            message: err.message,
+          },
         });
       } else {
-        await createOrder({
-          customerName: customerName.trim(),
-          phone: phone.trim(),
-          address: address.trim(),
-          city: city.trim(),
-          province: province.trim(),
-          postalCode: postalCode.trim(),
-          paymentMethod,
-          notes: notes.trim(),
-          customItems: customCartItems,
-          directCheckout: false,
-        });
+        setError(err.message || "Terjadi kesalahan saat membuat pesanan.");
       }
-      navigate("/orders");
-    } catch (err) {
-      setError(err.message);
     } finally {
       setSubmitting(false);
     }
@@ -810,7 +863,7 @@ export default function CartCheckoutPage() {
             disabled={!canSubmit}
             className="w-full rounded-xl bg-amber-500 px-4 py-3 text-sm font-semibold text-slate-950 transition hover:bg-amber-400 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {submitting ? "Memproses Pesanan..." : "Buat Pesanan"}
+            {submitting ? "Menyiapkan Pembayaran..." : "Buat Pesanan & Bayar"}
           </button>
 
           <p className="flex items-center justify-center gap-1.5 text-[11px] text-slate-500">

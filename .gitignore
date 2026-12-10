@@ -1,2 +1,4 @@
 backend/
 db_velasolaris.sql
+frontend/.env
+frontend/.env.*

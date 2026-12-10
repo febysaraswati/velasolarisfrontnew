@@ -580,6 +580,19 @@ export function CartOrderProvider({ children }) {
     return { ok: true, order: newOrder };
   };
 
+  // Meminta Snap Token pembayaran dari backend Laravel berdasarkan ID pesanan.
+  const createMidtransPayment = async (orderId) => {
+    if (!orderId) {
+      throw new Error("ID pesanan tidak ditemukan.");
+    }
+
+    const res = await apiRequest(`/api/orders/${orderId}/payment`, {
+      method: "POST",
+    });
+
+    return res;
+  };
+
   const updateOrderStatus = async (orderId, status) => {
     const target = orders.find(
       (o) => o.order_id === orderId || o.id === orderId
@@ -659,6 +672,7 @@ export function CartOrderProvider({ children }) {
         updateDirectCheckoutItem,
         clearDirectCheckout,
         createOrder,
+        createMidtransPayment,
         updateOrderStatus,
         updateOrderPaymentStatus,
       }}
